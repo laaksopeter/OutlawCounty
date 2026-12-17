@@ -208,7 +208,7 @@ export function landscape(scene) {
       }
       cells.push({ x: x0 + 20, z: z0 + 20, obj: b.mesh(scene, 0, 0, 0, false) })
     }
-  for (const place of town) building(scene, place)
+  const streetSigns = town.map((place) => building(scene, place))
   const b = new Batch()
   for (let i = 0; i < 510; i++) {
     const x = (r() - 0.5) * 13,
@@ -291,6 +291,17 @@ export function landscape(scene) {
   return {
     sky,
     sun,
+    clearSigns(camera, rider) {
+      // A hanging shop sign should never sit between the camera and the rider.
+      const dx = rider.x - camera.x,
+        dz = rider.z - camera.z
+      for (const sign of streetSigns) {
+        const x = sign.position.x - camera.x,
+          z = sign.position.z - camera.z
+        const t = clamp((x * dx + z * dz) / (dx * dx + dz * dz || 1), 0, 1)
+        sign.visible = x * x + z * z > 11 && Math.hypot(x - t * dx, z - t * dz) > 1.35
+      }
+    },
     light(w, p, dt, quality) {
       const hour = dayTime(w.time),
         darkness = clamp((Math.abs(hour - 12) - 6.1) / 1.6, 0, 1)
@@ -487,16 +498,21 @@ function building(scene, { s, z, color, i, name }) {
   )
   // Projecting signs can be read while looking down Main Street.
   const icon = ['GOODS', 'BANK', 'LAW', 'SALOON', 'HORSES', 'GUNS', 'BEDS', 'POST'][i]
-  box(4.12, 3.25, 4.4, 2.12, 0.12, 0.13, iron)
-  for (const x of [3.56, 4.5]) box(x, 3, 4.4, 0.06, 0.52, 0.08, iron)
-  box(4.02, 2.73, 4.4, 1.98, 0.73, 0.14, dark)
+  const boardGroup = new T.Group()
+  boardGroup.position.set(s * 4.02, 2.73, z + 4.4)
+  scene.add(boardGroup)
+  const frameParts = new Batch()
+  frameParts.box(s * 0.1, 0.52, 0, 2.12, 0.12, 0.13, iron)
+  for (const x of [-0.46, 0.48]) frameParts.box(s * x, 0.27, 0, 0.06, 0.52, 0.08, iron)
+  frameParts.box(0, 0, 0, 1.98, 0.73, 0.14, dark)
+  frameParts.mesh(boardGroup, 0, 0, 0, false)
   for (const k of [-1, 1])
     sign(
-      scene,
+      boardGroup,
       icon,
-      s * 4.02,
-      2.73,
-      z + 4.4 + k * 0.08,
+      0,
+      0,
+      k * 0.08,
       1.95,
       0.71,
       k === 1 ? 0 : PI,
@@ -565,4 +581,5 @@ function building(scene, { s, z, color, i, name }) {
   if (i === 2)
     sign(scene, 'WANTED', 6.99 * s, 1.81, z - 2.06, 0.86, 1.18, (-s * PI) / 2, '#eecc90', '#44211c')
   b.mesh(scene)
+  return boardGroup
 }

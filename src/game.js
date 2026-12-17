@@ -203,7 +203,15 @@ function doAction(act, target = -1) {
 function save() {
   if (!running || mode === 'join' || !me) return
   net?.remember()
-  if (!write(saveId(), { rider: me, county: persistent(w), guests, stamp: Date.now() }))
+  if (
+    !write(saveId(), {
+      rider: me,
+      camera: { a: look.a, pitch: look.pitch, zoom: look.zoom },
+      county: persistent(w),
+      guests,
+      stamp: Date.now(),
+    })
+  )
     toast('Storage unavailable. This ride will not be saved.')
   else hasSave = snapshot()
 }
@@ -478,8 +486,10 @@ async function start(kind, key) {
       barTime = performance.now() + 2100
       barIndex = 0
       look.zoom = 4.68
-      look.a = me.a
-      look.pitch = 0.195
+      const camera = kind !== 'join' && !stored?.rider?.heat && stored?.camera
+      look.a = camera ? camera.a : me.a
+      look.pitch = camera ? camera.pitch : 0.195
+      if (camera) look.zoom = camera.zoom
       look.aim = false
       $('loading').hidden = true
       $('splash').hidden = true

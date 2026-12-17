@@ -173,7 +173,7 @@ export function createView(prefs) {
   renderer.shadowMap.needsUpdate = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.055, 480)
-  const { sky, sun, light } = landscape(scene)
+  const { sky, sun, light, clearSigns } = landscape(scene)
   const chars = new Map(),
     actors = [],
     pins = $('pins').getContext('2d')
@@ -327,6 +327,7 @@ export function createView(prefs) {
     camera.fov = T.MathUtils.lerp(camera.fov, aim ? 43 : 60, Math.min(1, dt * 12))
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    clearSigns(camera.position, anchor)
     sky.position.copy(camera.position)
     pins.clearRect(0, 0, W, H)
     function pin(o, up, col, text = '', size = 6) {

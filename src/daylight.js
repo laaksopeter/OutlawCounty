@@ -25,7 +25,8 @@ void main(){
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`
 const fragmentShader = `
-uniform float time,night,noon;
+uniform float time,night,noon,ready;
+uniform sampler2D panorama;
 uniform vec3 solar,lunar;
 varying vec3 direction;
 float hash(vec2 p) {
@@ -69,8 +70,14 @@ void main(){
  clouds=mix(clouds,vec3(.13,.147,.312)+vec3(.19,.26,.41)*(rim+.21)*exp(-m*2.),night);
  col=mix(col,clouds,a*mix(.84,.58,night));
  float mask=1.-.32*a;
+ float lon=atan(d.x,-d.z)/3.14159265+.52+time*.00037;
+ vec2 uv=vec2(lon,clamp(.057+y*1.74,0.,1.));
+ vec3 backdrop=texture2D(panorama,uv).rgb;
+ float day=1.-night;
+ col=mix(col,backdrop,ready*day*day*(1.-noon*.94)*(1.-smoothstep(.43,.61,y)));
+ col+=vec3(.18,.09,.02)*glow*day;
  col+=(1.-night)*mask*vec3(.8,.53,.26)*(exp(-l*12.)+.24*exp(-l*3.));
- col=mix(col,vec3(1.,.992,.813),1.-smoothstep(.052,.055,l));
+ col=mix(col,vec3(1.,.992,.813),1.-smoothstep(.038,.041,l));
  col=mix(col,vec3(.934,.966,1.),(1.-smoothstep(.036,.039,m))*night*mask);
  gl_FragColor=vec4(col,1.);
 }`
@@ -83,8 +90,13 @@ export function daylight(scene) {
     solar: { value: new T.Vector3() },
     lunar: { value: new T.Vector3() },
   }
+  uniforms.ready = { value: 0 }
+  const skyMap = new T.TextureLoader().load('./docs/sky.webp', () => (uniforms.ready.value = 1))
+  skyMap.wrapS = T.MirroredRepeatWrapping
+  skyMap.magFilter = T.NearestFilter
+  uniforms.panorama = { value: skyMap }
   const sky = new T.Mesh(
-    new T.SphereGeometry(380, 40, 20),
+    new T.SphereGeometry(1090, 40, 20),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
@@ -106,7 +118,7 @@ export function daylight(scene) {
   sun.shadow.bias = -0.00022
   sun.shadow.normalBias = 0.032
   const colors = [
-    0xffb480, 0xffe0b7, 0x54406a, 0xffcd87, 0xfff0d0, 0x94adff, 0xffeeee, 0xe5f3ff, 0x9caffe, 0xe3a09c,
+    0xffbd8e, 0xffe0b7, 0x54406a, 0xffce8d, 0xfff0d0, 0x94adff, 0xe3d5fc, 0xe5f3ff, 0x9caffe, 0xcf827b,
     0xe8b79c, 0x604979,
   ].map((x) => new T.Color(x))
   const tint = (out, i, noon, dark) =>
@@ -122,12 +134,12 @@ export function daylight(scene) {
     uniforms.solar.value.fromArray(direction).normalize()
     uniforms.lunar.value.fromArray(moon).normalize()
     tint(scene.fog.color, 0, noon, night)
-    scene.fog.density = 0.0074 + night * 0.003
+    scene.fog.density = 0.003 + night * 0.004
     tint(sun.color, 3, noon, night)
     tint(hemi.color, 6, noon, night)
     tint(hemi.groundColor, 9, noon, night)
-    hemi.intensity = 1.64 + 0.06 * noon - 0.55 * night
-    sun.intensity = (2.84 - 0.38 * noon) * (1 - night) + night * 0.91
+    hemi.intensity = 1.37 + 0.06 * noon - 0.55 * night
+    sun.intensity = (4.23 - 1.54 * noon) * (1 - night) + night * 0.91
     // Snap the shadow volume to whole blocks as the camera crosses the county.
     sun.target.position.set(Math.round(p.x / 8) * 8, 0, Math.round(p.z / 8) * 8)
     sun.position.copy(night > 0.62 ? uniforms.lunar.value : uniforms.solar.value)

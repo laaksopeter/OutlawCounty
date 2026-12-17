@@ -224,8 +224,8 @@ function locomotive(scene) {
     g.add(steam[i])
   }
   const railbed = new Batch()
-  for (const k of [-1, 1]) railbed.box(0, 0.112, trackZ + k * 1.077, 282, 0.137, 0.13, iron)
-  for (let x = -135; x < 135; x += 0.94) railbed.box(x, 0.06, trackZ, 0.35, 0.09, 3.4, wood)
+  for (const k of [-1, 1]) railbed.box(0, 0.112, trackZ + k * 1.077, 860, 0.137, 0.13, iron)
+  for (let x = -430; x < 430; x += 0.94) railbed.box(x, 0.06, trackZ, 0.35, 0.09, 3.4, wood)
   railbed.mesh(scene, 0, 0, 0, false)
   const station = group(scene, depot)
   cabin(station, -9, -3, 10, 6, green)

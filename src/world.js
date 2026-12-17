@@ -1,3 +1,4 @@
+import { territory } from './territory.js'
 import { motion } from './motion.js'
 import { street } from './street.js'
 import { lit, lamplight } from './lamps.js'
@@ -110,7 +111,7 @@ export function landscape(scene) {
     g.attributes.uv.setXY(i, 0.5 + X / 286.72, 0.5 - Z / 286.72)
   }
   g.computeVertexNormals()
-  const floor = new T.Mesh(g, lit(new T.MeshLambertMaterial({ map: pixel(c) })))
+  const floor = new T.Mesh(g, lit(new T.MeshLambertMaterial({ map: pixel(c) }), true))
   floor.receiveShadow = true
   scene.add(floor)
   const far = new Batch()
@@ -144,7 +145,7 @@ export function landscape(scene) {
       )
     far.add('tip', x, h * 0.24, z, w * 2.2, h * 0.92, w * 2.3, 0xb45636, 0, a)
   }
-  far.mesh(scene, 0, 0, 0, false)
+  far.mesh(scene, 0, 0, 0, false).scale.set(4, 1.8, 4)
   rim(scene)
   const { wind, material } = brushMaterial()
   const cells = []
@@ -295,6 +296,7 @@ export function landscape(scene) {
     b.mesh(scene, o.x, y, o.z, false)
   }
   floor.material.map.needsUpdate = true
+  const expand = territory(scene, wagon)
   const update = frontier(scene),
     water = springs(scene),
     porches = street(scene),
@@ -315,6 +317,7 @@ export function landscape(scene) {
     },
     light(w, p, dt, quality) {
       const darkness = lightCycle(w, p)
+      expand(w, p, dt, quality)
       lamplight(w.time, darkness)
       porches(darkness, w.time, p, quality)
       ambient(w, p, darkness, quality)

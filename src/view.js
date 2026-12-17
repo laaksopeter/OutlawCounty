@@ -1,3 +1,5 @@
+import { isHostile, isLaw } from './living.js'
+import { districts, assay, limit, wagons } from './geo.js'
 import { ranch, grave, mine, depot, trackZ, springStop, routes, inSpring } from './geo.js'
 import { train } from './county.js'
 import { T, PI } from './art.js'
@@ -24,9 +26,9 @@ function countyChart() {
   base.width = base.height = 1024
   const c = base.getContext('2d')
   c.translate(512, 512)
-  c.scale(1024 / 260, 1024 / 260)
+  c.scale(1024 / 820, 1024 / 820)
   c.fillStyle = '#e9c893'
-  c.fillRect(-130, -130, 260, 260)
+  c.fillRect(-410, -410, 820, 820)
   c.lineCap = 'round'
   c.lineJoin = 'round'
   function line(points, width, color) {
@@ -39,7 +41,7 @@ function countyChart() {
 
   for (let j = 0; j < 1800; j++) {
     c.fillStyle = '#643a231b'
-    c.fillRect(Math.sin(j * 3.4) * 129, Math.cos(j * 57.2) * 129, 0.6, 0.5)
+    c.fillRect(Math.sin(j * 3.4) * 409, Math.cos(j * 57.2) * 409, 0.6, 0.5)
   }
   for (let i = 0; i < 7; i++)
     for (const k of [-1, 1]) {
@@ -60,7 +62,7 @@ function countyChart() {
 
   c.strokeStyle = '#88553677'
   c.lineWidth = 0.55
-  c.strokeRect(-119, -119, 238, 238)
+  c.strokeRect(-380, -380, 760, 760)
   for (const path of routes) {
     line(path, 3, '#af75489c')
     line(path, 1.75, '#f9dda4')
@@ -117,7 +119,7 @@ function countyChart() {
     2.3,
     '#915530',
   )
-  for (let x = -119; x <= 119; x += 2)
+  for (let x = -limit; x <= limit; x += 2)
     line(
       [
         [x, trackZ - 1.2],
@@ -129,8 +131,8 @@ function countyChart() {
   for (const s of [-0.6, 0.6])
     line(
       [
-        [-119, trackZ + s],
-        [119, trackZ + s],
+        [-limit, trackZ + s],
+        [limit, trackZ + s],
       ],
       0.48,
       '#664232',
@@ -147,7 +149,7 @@ function label(c, text, x, z) {
 export function map(canvas, w, p, full = false) {
   const c = canvas.getContext('2d'),
     size = canvas.width,
-    scale = full ? size / 260 : size / 89
+    scale = full ? size / 820 : size / 89
   c.save()
   c.fillStyle = '#e9c893'
   c.fillRect(0, 0, size, size)
@@ -164,16 +166,11 @@ export function map(canvas, w, p, full = false) {
     c.stroke()
   }
   chart ??= countyChart()
-  c.drawImage(chart, -130, -130, 260, 260)
+  c.drawImage(chart, -410, -410, 820, 820)
+  const goal = destination(w, p)
   for (const b of town) {
-    c.fillStyle = destination(w, p) === b ? '#903931' : '#71513e'
+    c.fillStyle = goal.x === b.x && goal.z === b.z ? '#903931' : '#71513e'
     c.fillRect(b.x - 3.5, b.z - 5.6, 7, 11.2)
-    if (full) {
-      c.fillStyle = '#352120'
-      c.font = 'bold 5px Georgia'
-      c.textAlign = b.s === 1 ? 'left' : 'right'
-      label(c, b.name, b.x + b.s * 5, b.z + 1.5)
-    }
   }
   const t = train(w)
   c.fillStyle = '#33473a'
@@ -186,27 +183,53 @@ export function map(canvas, w, p, full = false) {
       ((n.type === 'law' && p.heat) ||
         n.type === 'bandit' ||
         n.type === 'raider' ||
+        isHostile(n) ||
         n.type === 'robber' ||
         n.type === 'deer')
     ) {
       dot(n.x, n.z, n.type === 'deer' ? 1 : 1.4, n.type === 'deer' ? '#b28753' : '#d23923')
     }
-  for (const b of [camp, hide, hunt, ranch, grave, mine, depot, springStop]) {
-    dot(b.x, b.z, 2, '#995133')
+  if (full) {
+    c.textAlign = 'center'
+    c.fillStyle = '#79331e'
+    c.font = 'bold 18px Georgia'
+    label(c, 'Dustwater', 10, -42)
+  }
+  for (const o of wagons) dot(o.x, o.z, full ? 4 : 1.6, '#298578')
+  if (!full) dot(assay.x, assay.z, 2, '#995133')
+  for (const b of [camp, hide, hunt, ranch, grave, mine, depot, springStop, ...districts]) {
+    dot(b.x, b.z, full ? 5 : 2, '#995133')
     if (full) {
       c.fillStyle = '#573728'
       c.textAlign = 'center'
-      c.font = 'bold 6px Georgia'
-      label(c, b.name, b === springStop ? -67 : b.x, b === springStop ? 9 : b.z - 5)
+      c.font = 'bold 16px Georgia'
+      const offset =
+        b === springStop
+          ? [-69, 1]
+          : b === mine
+            ? [-39, -13]
+            : b === hunt
+              ? [-71, 16]
+              : b === grave
+                ? [33, 7]
+                : b === ranch
+                  ? [48, 7]
+                  : b === camp
+                    ? [-52, 8]
+                    : b === depot
+                      ? [0, 23]
+                      : [0, -13]
+      label(c, b.name, b.x + offset[0], b.z + offset[1])
     }
   }
   if (!p.mounted) dot(p.horse.x, p.horse.z, 1.7, '#fff6d1')
-  const b = destination(w, p),
+  const b = goal,
     a = angle(p, b),
     d = full ? dist(p, b) : Math.min(38, dist(p, b))
-  dot(p.x + d * Math.sin(a), p.z - d * Math.cos(a), 2.65, '#ffc022')
+  dot(p.x + d * Math.sin(a), p.z - d * Math.cos(a), full ? 8 : 2.65, '#ffc022')
   for (const o of w.players) if (o !== p) dot(o.x, o.z, 2, paint[o.slot])
   c.translate(p.x, p.z)
+  if (full) c.scale(2.6, 2.6)
   c.rotate(p.a)
   c.beginPath()
   c.moveTo(0, -4)
@@ -233,7 +256,7 @@ export function createView(prefs) {
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(60, 1, 0.055, 480)
+    camera = new T.PerspectiveCamera(60, 1, 0.055, 1300)
   const { sky, sun, light, clearSigns } = landscape(scene)
   const chars = new Map(),
     actors = [],
@@ -291,7 +314,7 @@ export function createView(prefs) {
     if (key === prevSize) return
     prevSize = key
     const aspect = innerWidth / innerHeight,
-      h = Math.min(innerHeight, [405, 648, 960][prefs.quality], 1512 / aspect)
+      h = Math.min(innerHeight, [405, 768, 1080][prefs.quality], 1920 / aspect)
     camera.aspect = aspect
     camera.updateProjectionMatrix()
     renderer.setSize(Math.round(h * aspect), Math.round(h), false)
@@ -351,7 +374,7 @@ export function createView(prefs) {
     const sin = Math.sin(look.a),
       cos = Math.cos(look.a),
       pitch = look.pitch
-    const boom = aim ? 2.23 : look.zoom + (p.mounted ? 1.49 : 0)
+    const boom = aim ? 2.23 : p.mounted ? look.zoom + 2.32 : 0.925 * look.zoom + 0.19
     const anchor = new T.Vector3(p.x, height, p.z)
     offsetX += ((aim ? 0.74 : 0.38) - offsetX) * Math.min(1, dt * 14)
     const offset = offsetX
@@ -385,7 +408,7 @@ export function createView(prefs) {
     trailing = pull < trailing ? pull : Math.min(pull, trailing + dt * 3)
     camera.position.copy(anchor).addScaledVector(desired, trailing)
     camera.rotation.set(-pitch, -look.a, 0, 'YXZ')
-    camera.fov = T.MathUtils.lerp(camera.fov, aim ? 43 : 60, Math.min(1, dt * 12))
+    camera.fov = T.MathUtils.lerp(camera.fov, aim ? 43 : p.mounted ? 65 : 59, Math.min(1, dt * 12))
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     clearSigns(camera.position, anchor)
@@ -415,6 +438,11 @@ export function createView(prefs) {
         pins.fillText(text, x, y - 15)
       }
     }
+    if (!w.life.freight)
+      wagons.forEach((o, i) => {
+        if (w.life.rest[i] <= w.time && dist(p, o) < 24 && p.path !== 10)
+          pin(o, 2.72, '#67eed3', 'Stranded wagon', 5)
+      })
     for (const { r, h } of chars.values()) {
       r.root.visible = false
       h.root.visible = false
@@ -426,7 +454,9 @@ export function createView(prefs) {
       const show = q !== p || trailing * boom > 1.05
       r.root.visible = show
       h.root.visible = show || !q.mounted
-      q.badge = w.ending === 'public'
+      q.badge = isLaw(w, q)
+      q.carry =
+        w.life.freight?.id === q.cid || q.basket || q.ingots || w.life.robbery?.carrier === q.cid
       r.update(q, dt)
       h.update(q.mounted ? { ...q, mounted: false } : { ...q.horse, pace: 0 }, dt)
       if (q !== p)
@@ -458,6 +488,10 @@ export function createView(prefs) {
     hitIndex = -1
     let best = Infinity
     w.actors.forEach((n, i) => {
+      if (n.down || dist(p, n) > 84) {
+        if (actors[i]) actors[i].root.visible = false
+        return
+      }
       const model = (actors[i] ??=
         n.type === 'deer' ? horse(scene, 0, true) : cowboy(scene, n.boss ? 'rook' : n.type, i))
       const d = dist(p, n)
@@ -468,6 +502,7 @@ export function createView(prefs) {
       if (
         (n.type === 'bandit' ||
           n.type === 'raider' ||
+          isHostile(n) ||
           n.type === 'robber' ||
           (n.type === 'law' && p.heat)) &&
         clear(p, n)

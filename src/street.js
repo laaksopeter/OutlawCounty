@@ -249,6 +249,39 @@ export function street(scene) {
   for (const { s, z, i } of town) {
     const block = new Batch()
     streetFurniture(block, s, z, i)
+    const weeds = rng(328 + i)
+    for (let j = 0; j < 25; j++) {
+      const X = s * (3.93 + weeds() * 0.95),
+        Z = z + (j % 2 ? -1 : 1) * (1.88 + weeds() * 4.67)
+      block.rock(
+        X,
+        0.016,
+        Z,
+        0.24 * weeds() + 0.08,
+        0.063 + weeds() * 0.06,
+        0.23,
+        j % 3 ? 0xae6542 : 0xd29853,
+        0,
+        i + j,
+      )
+      if (j % 3) continue
+      for (let blade = -2; blade <= 2; blade++) {
+        const h = 0.18 + weeds() * 0.44
+        block.add(
+          'tip',
+          X + blade * 0.064,
+          h * 0.28,
+          Z + weeds() * 0.09,
+          0.078,
+          h,
+          0.14,
+          blade % 2 ? 0xad7923 : 0xf1b042,
+          0.21,
+          0,
+          blade * 0.42,
+        )
+      }
+    }
     interior(block, s, z, i, bulbs)
     detail.push({ x: s * 6, z, obj: block.mesh(scene) })
     for (const k of [-1, 1]) {

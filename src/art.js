@@ -158,6 +158,7 @@ export function sign(parent, str, x, y, z, w, h, rot, col = '#38251e', ink = '#f
   m.position.set(x, y, z)
   m.rotation.y = rot
   parent.add(m)
+  return m
 }
 export function pointShadow() {
   const c = canvas(64, 64),

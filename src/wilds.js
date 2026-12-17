@@ -243,5 +243,5 @@ export function rim(scene) {
       }
     }
   }
-  b.mesh(scene, 0, 0, 0, false)
+  b.mesh(scene, 0, 0, 0, false).scale.set(3.65, 2, 3.65)
 }

@@ -921,3 +921,137 @@ body::after {
   pointer-events: none;
   box-shadow: inset 0 0 13vw 1vw #260d270f;
 }
+
+#panel:has(.careers),
+#panel:has(.chart) {
+  width: min(96vw, 1000px);
+}
+.careertop,
+.lineStory {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-block: 1px solid #96663a;
+  padding: 9px 0;
+  color: #ffce84;
+}
+.careertop + small,
+.election + small {
+  display: block;
+  margin: 10px 0;
+}
+.election {
+  background: #51301f;
+  padding: 10px;
+}
+.careers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.career {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 15px;
+  background: linear-gradient(124deg, #f7d9a2, #d9ae77);
+  border: 4px double #845233;
+  color: #391f1e;
+  box-shadow: 0 4px 10px #12080865;
+}
+.career.selected {
+  outline: 2px solid #ffd556;
+}
+#panel .career small {
+  font:
+    700 0.75rem Trail,
+    sans-serif;
+  letter-spacing: 0.12em;
+  color: #863e25;
+  text-transform: uppercase;
+}
+#panel .career h4 {
+  color: #43201b;
+  font:
+    1.25rem Rye,
+    Georgia;
+  margin: 0.4rem 0;
+}
+#panel .career p {
+  flex: 1;
+  color: #381d17;
+  margin: 0 0 10px;
+  line-height: 1.32;
+  font-size: 0.93rem;
+}
+#panel .career button,
+.lineStory button {
+  font-size: 0.92rem;
+  padding: 8px;
+}
+#panel .note {
+  color: #ffdc99;
+  margin: 4px 0 8px;
+}
+.places {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.chart {
+  grid-template-columns: 1.1fr 1fr;
+}
+#panel nav {
+  flex-wrap: wrap;
+}
+#heat:empty {
+  visibility: hidden;
+}
+@media (max-width: 850px) {
+  .careers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .places {
+    grid-template-columns: 1fr 1fr;
+  }
+  .chart {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .careers,
+  .chart {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wirecode {
+  display: flex;
+  gap: 7px;
+}
+.wirecode div {
+  flex: 1;
+  background: #eac589;
+  color: #703c2c;
+  padding: 12px 2px;
+  text-align: center;
+  border: 3px double #915e35;
+  font:
+    1.2rem Rye,
+    Georgia;
+}
+.wirecode .active {
+  background: #fff2c6;
+  outline: 2px solid #ffb344;
+}
+.wirecode span {
+  display: inline-block;
+  margin: 0 0.11rem;
+  color: #a2764e;
+  font: bold 1.14rem sans-serif;
+}
+.wirecode .sent {
+  color: #007052;
+}
+#readback {
+  min-height: 2.5em;
+}

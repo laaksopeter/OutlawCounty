@@ -1,3 +1,5 @@
+import { settlement, crime, livingTick, isHostile } from './living.js'
+import { limit, workId } from './geo.js'
 import { escort, hireCoach, cancelCoach } from './coach.js'
 import {
   trackZ,
@@ -37,6 +39,7 @@ export const leads = [
 ]
 export function county() {
   return {
+    life: settlement(),
     proof: ['', '', ''],
     ending: '',
     battle: 0,
@@ -92,6 +95,7 @@ export function trailId(w, p) {
   return 14
 }
 export function objective(w, p, b) {
+  if (b.goal) return b.goal
   if (p.loot) return 'Stash the haul'
   if (w.players.some((q) => q.loot)) return 'Cover the getaway'
   if (w.heist) return 'Hold the vault · ' + w.heist.left.toFixed(1) + 's'
@@ -172,6 +176,7 @@ export function offer(w, p) {
 }
 const order = (w, k, sec) => (w[k] = Math.max(0, w[k] - sec))
 export function countyTick(w, dt, emit) {
+  livingTick(w, dt, emit)
   for (const k of ['express', 'oreReady', 'nextDrive', 'nextCoach']) order(w, k, dt)
   escort(w, dt, emit, () => {
     headline(
@@ -342,7 +347,7 @@ export function countyAction(w, p, key, id, emit) {
     if (
       !p.air &&
       p.energy > 10 &&
-      Math.abs(p.x) <= 119 &&
+      Math.abs(p.x) <= limit &&
       !(Math.abs(p.x) > 5 && Math.abs(p.x) < 15 && Math.abs(p.z) < 28)
     ) {
       p.air = p.mounted ? 0.96 : 0.72
@@ -419,6 +424,7 @@ export function countyAction(w, p, key, id, emit) {
       say('Rook’s next dispatch arrives in ' + Math.ceil(w.express) + ' s.')
       return true
     }
+    crime(w, p, emit)
     w.express = 72
     const pay = trainPay(w)
     p.cash += pay
@@ -467,8 +473,9 @@ export function countyAction(w, p, key, id, emit) {
     w.oreReady = 28
     p.ore += id
     p.renown++
-    p.trail = w.proof[1] ? 0 : 15
-    say('Mined ' + id + ' nuggets. Sell them at the general store.')
+    p.trail = workId
+    p.path = 1
+    say('Mined ' + id + ' nuggets. Ride to Iron Creek or sell at the store.')
     sound('buy')
     evidence(w, 1, p, 'Silver Cut', emit)
     return true
@@ -589,6 +596,7 @@ export function countyAction(w, p, key, id, emit) {
     for (const q of w.players) {
       q.cash += good ? 150 : 300
       q.renown += good ? 8 : -8
+      if (good) q.deputy = true
       q.trail = 11
       if (!q.loot) q.heat = 0
     }
@@ -622,6 +630,7 @@ export function goldPrice(w) {
 }
 export function persistent(w) {
   const {
+    life,
     time,
     proof,
     ending,
@@ -642,6 +651,7 @@ export function persistent(w) {
     safe,
   } = w
   return {
+    life,
     time,
     proof,
     ending,
@@ -661,7 +671,7 @@ export function persistent(w) {
     bandits,
     safe,
     defeated: w.actors
-      .filter((n) => n.type === 'bandit' || n.type === 'raider' || n.type === 'robber')
+      .filter((n) => n.type === 'bandit' || n.type === 'raider' || n.type === 'robber' || isHostile(n))
       .map((n) => [n.hp, n.down, n.x, n.z, n.x0, n.z0]),
   }
 }
@@ -670,7 +680,7 @@ export function restore(w, data) {
   for (const k of Object.keys(persistent(w))) if (k !== 'defeated' && data[k] != null) w[k] = data[k]
   let i = 0
   for (const n of w.actors)
-    if (n.type === 'bandit' || n.type === 'raider' || n.type === 'robber') {
+    if (n.type === 'bandit' || n.type === 'raider' || n.type === 'robber' || isHostile(n)) {
       const pair = data.defeated?.[i++]
       if (pair) {
         n.hp = pair[0]

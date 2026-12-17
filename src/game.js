@@ -1,3 +1,4 @@
+import { titles, isLaw, occupations, license, owns } from './living.js'
 import { menus } from './menus.js'
 import { persistent, restore, objective, clock, ready } from './county.js'
 import { dateNum, places, inSpring, spring } from './geo.js'
@@ -154,6 +155,7 @@ function waterSound(length, level, cutoff) {
   src.start(now, Math.random() * (3 - length), length)
 }
 function sound(s, vol = 1) {
+  if (s === 'dot' || s === 'dash') return tone(726, 726, s === 'dot' ? 0.075 : 0.23, 0.14, 'sine')
   if (s === 'step') {
     tone(123, 42, 0.105, 0.15 * vol, 'triangle')
     tone(187, 50, 0.068, 0.1 * vol, 'triangle', 0.09)
@@ -260,6 +262,7 @@ function dialog(kind, title, html, wide = false) {
   document.exitPointerLock?.()
   $('shade').hidden = false
   $('panel').className = wide ? 'wide' : ''
+  $('panel').scrollTop = 0
   $('panel').innerHTML =
     '<button class="close" aria-label="Close" id="back">×</button><h2>' + title + '</h2>' + html
   $('back').onclick = back
@@ -284,7 +287,7 @@ function home() {
   $('solo').textContent = hasSave ? 'Continue ride' : 'Ride solo'
   $('chapter').textContent = hasSave
     ? 'County ' + slot + '   ·   ' + clean(hasSave.rider.name) + '   ·   $' + (hasSave.rider.cash ?? 25)
-    : 'The Last Deed'
+    : 'Make your name in Dustwater'
   $('posse').textContent = 'Play with friends'
 }
 function saves() {
@@ -392,6 +395,8 @@ function pause() {
       '</button></div>',
   )
   $('resume').insertAdjacentHTML('afterend', '<button id="journal">Journal & posse</button>')
+  $('journal').insertAdjacentHTML('beforebegin', '<button id="jobs">Careers & property · C</button>')
+  $('jobs').onclick = () => book.journal('jobs')
   $('journal').onclick = () => book.journal()
   $('resume').onclick = () => close()
   $('quit').onclick = leave
@@ -404,6 +409,9 @@ function guide() {
     'guide',
     'Field guide',
     `
+ <p><strong>Build a life</strong> &nbsp; C opens careers. Choose a trail and press E at each gold marker. At a town shop use H to dismount and walk to the counter. Careers are optional. Keep your deeds while switching jobs. Watch the Gazette for elections and new owners.</p>
+ <p><strong>The Copper Line</strong> &nbsp; Track it from C. Find the operator and decide who gets the telegraph. The outcome affects every farm delivery or every hired miner in the county.</p>
+ <p><strong>On opposite sides</strong> &nbsp; Deputies can use L within five metres and clear sight of a player carrying stolen payroll. Only a rider who takes the payroll can be arrested by a player.</p>
  <p><strong>The Last Deed</strong> &nbsp; Rook is stealing the town’s spring. Open J to follow three leads, then take the fight to Boot Hill. The posse decides the fate of the town together. Keep riding after the ending.</p>
  <p><strong>On the trail</strong> &nbsp; WASD moves. Hold Shift to sprint. Space jumps. Click to capture your mouse, or drag to turn. Scroll to zoom. E interacts or mounts. H calls, mounts or dismounts your horse.</p>
  <p><strong>In a fight</strong> &nbsp; Hold right click or press F to aim. Aim assist centers a nearby target when you raise the gun. Fire with left click or 1. R reloads. Q uses a tonic. Get close to a fallen friend and press E to revive them. Friendly fire is off.</p>
@@ -532,16 +540,20 @@ async function start(kind, key) {
         mode === 'host'
           ? 'Room ' + code + '  ·  Share this code with your posse.'
           : w.ending
-            ? 'Welcome back to Dustwater  ·  M for the county map'
+            ? 'C · Careers, property and The Copper Line'
             : w.proof.some(Boolean)
-              ? 'Welcome back  ·  Press J to review the case'
-              : 'Click to look  ·  E to interact  ·  J to choose your first lead',
+              ? 'C · Careers and property   /   J · The Last Deed'
+              : 'C · Choose a career    /    J · Investigate the deed    /    E · Interact',
         5100,
       )
       prev = performance.now()
       lastSave = prev
       refresh = 0
       requestAnimationFrame(loop)
+      if (kind === 'solo' && key === 'careers')
+        requestAnimationFrame(() => {
+          if (running && !modal) book.journal('jobs')
+        })
     }
     if (kind === 'solo') enter()
     else {
@@ -617,7 +629,12 @@ function hud() {
   $('hp').style.width = Math.max(0, me.hp) + '%'
   $('energy').style.width = me.energy + '%'
   $('money').textContent = '$' + me.cash
-  $('heat').textContent = me.heat ? 'WANTED  ★★' + (me.loot ? '' : '  ' + Math.ceil(me.heat) + 's') : ''
+  $('heat').textContent =
+    w.life.robbery?.carrier === me.cid
+      ? 'PAYROLL · WANTED'
+      : me.heat
+        ? 'WANTED  ★★' + (me.loot ? '' : '  ' + Math.ceil(me.heat) + 's')
+        : ''
   $('ammo').textContent = me.reload ? 'Reload' : me.ammo + ' / ' + me.reserve
   $('horse').textContent = me.mounted ? 'Get off' : dist(me, me.horse) < 2.65 ? 'Mount' : 'Whistle'
   $('tonic').textContent = me.tonic + ' tonic'
@@ -627,18 +644,32 @@ function hud() {
       ? '<kbd>R</kbd> Reload'
       : ''
   $('room').textContent = mode === 'solo' ? '' : code + '  ·  ' + w.players.length + '/4'
+  if (w.life.robbery?.carrier && isLaw(w, me)) {
+    const thief = w.players.find((q) => q.cid === w.life.robbery.carrier)
+    if (thief && dist(thief, me) < 5) $('prompt').innerHTML = '<kbd>L</kbd> Arrest payroll thief'
+  } else if (range < 8 && range > 2.8 && Math.abs(b.x) === 10.6) {
+    $('prompt').innerHTML = me.mounted
+      ? '<kbd>H</kbd> Dismount and walk inside'
+      : 'Walk through the center of the porch'
+  }
   const a = delta(look.a, angle(me, b))
   const tip = objective(w, me, b)
   $('time').textContent = 'Day ' + dateNum(w.time) + '  ·  ' + clock(w)
   $('track').textContent = w.ending
     ? w.ending === 'public'
-      ? 'Deputy'
+      ? 'Public spring'
       : 'Syndicate'
     : w.battle === 2
       ? 'Choose an ending  ·  J'
       : ready(w)
         ? 'Boot Hill  ·  J'
         : 'The Last Deed  ·  ' + w.proof.filter(Boolean).length + '/3  ·  J'
+  const jobs = titles(w, me)
+  $('nickname').textContent =
+    me.name +
+    (jobs.length ? ' · ' + (owns(w, me, license[me.path]) ? occupations[me.path][0] : jobs[0]) : '')
+  $('track').textContent =
+    me.trail === 40 ? 'C · Careers  /  J · Stories' : 'C · Careers    /    ' + $('track').textContent
   $('track').classList.toggle('found', !!w.proof.find(Boolean))
   $('sight').classList.toggle('impact', performance.now() < hitTime)
   $('trail').innerHTML =
@@ -781,9 +812,15 @@ window.addEventListener('keydown', (e) => {
     doAction('decline')
     return
   }
-  if (running && !e.repeat && ['KeyJ', 'KeyN'].includes(e.code) && (!modal || modal === 'journal')) {
-    if (modal) close()
-    else book.journal(e.code === 'KeyJ' ? 'case' : 'news')
+  if (
+    running &&
+    !e.repeat &&
+    ['KeyJ', 'KeyN', 'KeyC'].includes(e.code) &&
+    (!modal || modal === 'journal')
+  ) {
+    if (modal && e.code === 'KeyC' && !document.querySelector('.careers')) book.journal('jobs')
+    else if (modal) close()
+    else book.journal(e.code === 'KeyC' ? 'jobs' : e.code === 'KeyJ' ? 'case' : 'news')
     return
   }
   if (e.code === 'Escape' && !e.repeat) {
@@ -801,6 +838,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault()
   keys.add(e.code)
   if (e.repeat) return
+  if (e.code === 'KeyL') doAction('arrest')
   if (e.code === 'KeyV') $('hud').classList.toggle('scenic')
   if (e.code === 'KeyY') doAction('accept')
   if (e.code === 'KeyN') doAction('decline')
@@ -842,6 +880,7 @@ document.addEventListener('visibilitychange', () => {
 $('shade').onclick = (e) => {
   if (e.target === $('shade')) back()
 }
+$('lifepath').onclick = () => start('solo', 'careers')
 $('solo').onclick = () => start('solo')
 $('settings').onclick = settings
 $('guide').onclick = guide

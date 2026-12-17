@@ -25,6 +25,60 @@ export const ranch = { x: 71, z: 36, name: 'Juniper Ranch' },
   grave = { x: 86, z: -31, name: 'Boot Hill' }
 export const spring = { x: -49, z: -6, name: 'Willow Springs' }
 export const springStop = { x: -41, z: 1, name: spring.name }
+export const farm = { x: 185, z: 138, name: 'Sunrise Farm' },
+  foundry = { x: -203, z: -153, name: 'Iron Creek' },
+  fort = { x: 140, z: -268, name: 'Fort Mercy' },
+  pine = { x: 281, z: -88, name: 'Pine Crossing' },
+  hall = { x: 64, z: 246, name: 'Liberty Hall' },
+  wash = { x: -238, z: 177, name: 'Dry Gulch' },
+  ridge = { x: -34, z: 157, name: 'Eagle Ridge' },
+  dock = { x: -146, z: 296, name: 'Blackwater' },
+  relay = { x: -320, z: 0, name: 'West Relay' },
+  canyon = { x: -90, z: -304, name: 'Devil’s Pass' }
+export const districts = [farm, foundry, fort, pine, hall, wash, ridge, dock, relay, canyon]
+export const fields = [-1.5, -0.5, 0.5, 1.5].map((k, i) => ({
+  x: farm.x + k * 8,
+  z: farm.z + 12,
+  name: 'Plot ' + (i + 1),
+}))
+export const pump = { x: farm.x + 14, z: farm.z + 5, name: 'Windpump' }
+export const assay = { x: mine.x + 9, z: mine.z + 2, name: 'Claim office' }
+export const wagons = [
+  {
+    x: 129,
+    z: 108,
+    name: 'Bell’s wagon',
+    side: -1,
+    to: hall,
+    load: 'Medicine',
+    story: 'The axle snapped. My daughter’s fever is rising. Please take her medicine to Liberty Hall.',
+    seconds: 48,
+    pay: 47,
+  },
+  {
+    x: -157,
+    z: -124,
+    name: 'Pike’s wagon',
+    side: -1,
+    to: relay,
+    load: 'Copper wire',
+    story: 'A washout broke the line. The West Relay crew needs this spool before the next train.',
+    seconds: 65,
+    pay: 60,
+  },
+  {
+    x: -159,
+    z: 110,
+    name: 'Miller’s wagon',
+    side: -1,
+    to: foundry,
+    load: 'Pump parts',
+    story: 'Silver Cut is flooding. Get these valves to the Iron Creek foundry before the water rises.',
+    seconds: 72,
+    pay: 68,
+  },
+]
+export const workId = 40
 // One set of waypoints for wagon ruts, vegetation clearances and the paper map.
 export const routes = [
   [
@@ -77,6 +131,39 @@ export const routes = [
     [0, 30],
   ],
 ]
+const link = (...sites) => routes.push(sites.map((p) => (Array.isArray(p) ? p : [p.x, p.z])))
+link([71, 53], [109, 73], [143, 124], farm, [245, 121], [296, 34], pine)
+link(
+  [-81, -66],
+  [-96, -65],
+  [-131, -78],
+  [-161, -141],
+  foundry,
+  [-254, -73],
+  [-299, -2],
+  relay,
+  [-274, 101],
+  [-270, 177],
+  wash,
+)
+link([46, -82], [58, -81], [71, -117], [114, -162], [149, -206], fort)
+link([86, -30], [152, -14], [215, -48], pine, [314, -85], [284, -192], [207, -232], fort)
+link([-9, 73], [12, 116], [20, 193], [38, 251], hall, [89, 251], [122, 201], [147, 142], farm)
+link(
+  [-62, 44],
+  [-112, 71],
+  [-185, 140],
+  [-206, 176],
+  wash,
+  [-190, 236],
+  [-168, 296],
+  dock,
+  [-48, 268],
+  hall,
+)
+link([12, 116], ridge, [-107, 188], wash)
+link([-48, -55], [-65, -119], [-27, -204], canyon, [-178, -249], [-175, -149], foundry)
+link(canyon, [23, -253], [130, -260], fort)
 export function onTrail(x, z, margin) {
   for (const path of routes)
     for (let j = 1; j < path.length; j++) {
@@ -92,21 +179,30 @@ export const gate = { x: ranch.x, z: ranch.z + 15.5, name: 'South gate' }
 export const trackZ = 79
 // 15 is reserved for the automatic story trail in older saves.
 export const springId = 16
-export const places = [...town, hunt, camp, hide, ranch, mine, depot, grave, springStop]
-export const placeId = (i) => (i === 15 ? springId : i)
+export const places = [...town, hunt, camp, hide, ranch, mine, depot, grave, springStop, ...districts]
+export const placeId = (i) => (i >= 15 ? i + 1 : i)
 export const dayTime = (t) => (16.5 + t / 30) % 24
 export const dateNum = (t) => 1 + Math.floor((16.5 + t / 30) / 24)
 export function rail(t) {
   // A 90-second loop. The mail car sits in front of the platform for 26 seconds.
   const phase = (t + 47) % 90
   return {
-    x: depot.x + (phase < 32 ? (phase - 32) * 6 : phase < 58 ? 0 : (phase - 58) * 6),
+    x: depot.x + (phase < 32 ? (phase - 32) * 14 : phase < 58 ? 0 : (phase - 58) * 14),
     z: trackZ,
     stopped: phase >= 32 && phase < 58,
     wait: Math.ceil(phase < 32 ? 32 - phase : phase < 58 ? 58 - phase : 122 - phase),
   }
 }
-export const limit = 119
+export const limit = 380
+function outerHeight(x, z) {
+  const t = clamp((Math.max(Math.abs(x), Math.abs(z)) - 100) / 95, 0, 1)
+  if (!t) return 0
+  const lookout = Math.max(0, 1 - ((x - ridge.x) / 62) ** 2 - ((z - ridge.z) / 49) ** 2)
+  return (
+    t * (6 * Math.sin(0.026 * x + 0.031 * z) + 3 * Math.sin(0.059 * z) + 4 * Math.cos(0.034 * x)) +
+    lookout * lookout * 33
+  )
+}
 export function ground(x, z) {
   const f = clamp(Math.max(Math.abs(x) - 18, Math.abs(z) - 32) / 32, 0, 1)
   const raw =
@@ -114,7 +210,7 @@ export function ground(x, z) {
       (1.55 * Math.sin(x * 0.084 + z * 0.051) +
         0.87 * Math.sin(z * 0.148 - 0.34) +
         0.64 * Math.cos(x * 0.193)) +
-    Math.max(0, Math.hypot(x, z) - 120) * 0.12
+    outerHeight(x, z)
   const flat = clamp(
     (Math.min(
       Math.hypot(x - hide.x, z - hide.z),
@@ -129,6 +225,12 @@ export function ground(x, z) {
     0,
     1,
   )
+  let outerFlat = 1
+  if (Math.max(Math.abs(x), Math.abs(z)) > 107)
+    for (const p of districts) {
+      if (p === ridge || Math.abs(x - p.x) > 52 || Math.abs(z - p.z) > 52) continue
+      outerFlat = Math.min(outerFlat, clamp((Math.hypot(x - p.x, z - p.z) - 30) / 20, 0, 1))
+    }
   const sx = x - spring.x,
     sz = z - spring.z
   const valley = clamp((Math.hypot(sx, sz) - 17) / 10, 0, 1)
@@ -137,7 +239,7 @@ export function ground(x, z) {
     clamp((2.3 - Math.abs(sz)) / 0.91, 0, 1) * clamp((26 - sx) / 2, 0, 1) * clamp((sx - 6) / 2, 0, 1)
   const riverbed = Math.max(clamp((1 - pool) * 6, 0, 1), creek)
   const bridge = clamp((2.6 - Math.abs(sx - 16)) * 1.45, 0, 1) * clamp((6 - Math.abs(sz)) * 0.51, 0, 1)
-  return raw * flat * valley * (1 - creek) - riverbed * 0.44 * (1 - bridge) + 0.37 * bridge
+  return raw * outerFlat * flat * valley * (1 - creek) - riverbed * 0.44 * (1 - bridge) + 0.37 * bridge
 }
 export function inSpring(x, z) {
   const sx = x - spring.x,
@@ -207,6 +309,25 @@ for (let k of [-1, 1]) {
   obstacle(ranch.x + k * 7.6, ranch.z + 13.4, 8.8, 0.2, 1.3)
   obstacle(ranch.x + k * 8, ranch.z - 10, 8, 0.2, 1.3)
 }
+// Doors, machinery and platforms line the approach to each square.
+for (const b of [farm, foundry, fort, pine, hall, wash, dock, relay, canyon]) {
+  obstacle(b.x, b.z - 8, 10, 6, 6.5)
+}
+for (const b of [pine, foundry, hall]) {
+  for (const side of [-1, 1]) obstacle(b.x + side * 14, b.z - 5, 7, 8, 6)
+}
+obstacle(pump.x + 1.8, pump.z, 1.6, 1.6, 8)
+obstacle(assay.x + 1, assay.z - 3.4, 5.8, 3.8, 4)
+obstacle(farm.x - 10, farm.z - 9, 3.8, 3.8, 7)
+for (const side of [-1, 1]) {
+  obstacle(farm.x + 9 * side, farm.z + 19, 12, 0.22, 1.39)
+  obstacle(fort.x + 12 * side, fort.z - 5, 1, 15, 4.1)
+  obstacle(fort.x + 11 * side, fort.z - 5, 3.3, 3.3, 7)
+  for (const b of [wash, canyon]) obstacle(b.x + side * 16, b.z - 12, 10.9, 14, 11)
+}
+for (const o of [pine, relay, dock]) obstacle(o.x + (o === pine ? 22 : 9), o.z - 8, 3, 3, 9)
+for (const o of wagons) obstacle(o.x + o.side * 1.9, o.z, 1.65, 2.88, 1.6)
+obstacle(ridge.x - 8, ridge.z - 1, 3, 3, 3)
 export function blocked(x, z, r = 0.34, y = 0) {
   return !!buckets
     .get(cell(x, z))

@@ -1,4 +1,4 @@
-import { blocked, clear, angle, dist, move } from './geo.js'
+import { limit, blocked, clear, angle, dist, move } from './geo.js'
 // Local detours are cached per actor and kept out of the room snapshots.
 const routes = new WeakMap()
 function detour(n, target) {
@@ -15,7 +15,7 @@ function detour(n, target) {
     const node = todo[low]
     todo[low] = todo[todo.length - 1]
     todo.pop()
-    const id = node.x * 400 + node.z
+    const id = node.x * 1024 + node.z
     if (closed.has(id)) continue
     closed.add(id)
     const d = dist(node, target)
@@ -29,13 +29,13 @@ function detour(n, target) {
         if (!i && !j) continue
         const x = node.x + i,
           z = node.z + j,
-          key = x * 400 + z,
+          key = x * 1024 + z,
           g = node.g + (i && j ? 1.42 : 1)
         if (
           closed.has(key) ||
           g >= (score.get(key) ?? Infinity) ||
-          Math.abs(x) > 119 ||
-          Math.abs(z) > 119
+          Math.abs(x) > limit ||
+          Math.abs(z) > limit
         )
           continue
         if (blocked(x, z, 0.32) || blocked(node.x + i * 0.5, node.z + j * 0.5, 0.31)) continue

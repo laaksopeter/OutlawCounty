@@ -3,7 +3,7 @@ import { addPlayer, action } from './sim.js'
 const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const newCode = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => chars[n % chars.length]).join('')
-const tag = 'outlawcounty-ld3-'
+const tag = 'outlawcounty-lands1-'
 const send = (c, msg) => {
   if (c?.open && c.dataChannel.bufferedAmount < 128000) c.send(msg)
 }

@@ -1,6 +1,6 @@
 import { menus } from './menus.js'
 import { persistent, restore, objective, clock, ready } from './county.js'
-import { dateNum } from './geo.js'
+import { dateNum, places, inSpring, spring } from './geo.js'
 import {
   world,
   addPlayer,
@@ -129,6 +129,30 @@ function tone(start, end, len, vol = 0.15, kind = 'sine', offset = 0) {
   osc.start(now)
   osc.stop(now + len + 0.01)
 }
+// Overlap short filtered washes so pausing or leaving naturally fades the falls.
+let washTime = 0,
+  waterNoise
+function waterSound(length, level, cutoff) {
+  if (!audio || !prefs.volume) return
+  if (!waterNoise) {
+    waterNoise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate)
+    const a = waterNoise.getChannelData(0)
+    for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
+  }
+  const now = audio.currentTime,
+    src = audio.createBufferSource(),
+    filter = audio.createBiquadFilter(),
+    g = audio.createGain()
+  src.buffer = waterNoise
+  filter.type = 'lowpass'
+  filter.frequency.value = cutoff
+  const gain = level * prefs.volume
+  g.gain.setValueAtTime(0, now)
+  g.gain.linearRampToValueAtTime(gain, now + (length < 1 ? 0.022 : length / 2))
+  g.gain.linearRampToValueAtTime(0, now + length)
+  src.connect(filter).connect(g).connect(audio.destination)
+  src.start(now, Math.random() * (3 - length), length)
+}
 function sound(s, vol = 1) {
   if (s === 'step') {
     tone(123, 42, 0.105, 0.15 * vol, 'triangle')
@@ -190,6 +214,7 @@ function emit(ev) {
   if (ev.msg) toast(ev.msg)
   if (ev.s) sound(ev.s, ev.x != null && me ? 1 / (1 + dist(me, ev) * 0.08) : 1)
   if (ev.hit === id) {
+    $('hud').classList.remove('scenic')
     $('hurt').style.opacity = 1
     clearTimeout(hurtTimer)
     hurtTimer = setTimeout(() => ($('hurt').style.opacity = 0), 310)
@@ -382,7 +407,7 @@ function guide() {
  <p><strong>The Last Deed</strong> &nbsp; Rook is stealing the town’s spring. Open J to follow three leads, then take the fight to Boot Hill. The posse decides the fate of the town together. Keep riding after the ending.</p>
  <p><strong>On the trail</strong> &nbsp; WASD moves. Hold Shift to sprint. Space jumps. Click to capture your mouse, or drag to turn. Scroll to zoom. E interacts or mounts. H calls, mounts or dismounts your horse.</p>
  <p><strong>In a fight</strong> &nbsp; Hold right click or press F to aim. Aim assist centers a nearby target when you raise the gun. Fire with left click or 1. R reloads. Q uses a tonic. Get close to a fallen friend and press E to revive them. Friendly fire is off.</p>
- <p><strong>Finding your way</strong> &nbsp; J opens the journal, N reads the Gazette and M sets a route. P opens the menu. Red marks danger, white marks your horse, and gold shows the trail.</p>
+ <p><strong>Finding your way</strong> &nbsp; J opens the journal, N reads the Gazette and M sets a route. P opens the menu. Press V to hide or restore the HUD for a clear view. Red marks danger, white marks your horse, and gold shows the trail.</p>
  <small>Solo pauses in menus. In a posse time keeps moving. If you fall or quit while wanted, you lose up to $15 and unstashed cash. Save slots live in the host’s browser. Returning guests need the same browser and the same host county.</small>`,
     true,
   )
@@ -494,6 +519,9 @@ async function start(kind, key) {
       $('loading').hidden = true
       $('splash').hidden = true
       $('hud').hidden = false
+      $('hud').classList.remove('scenic')
+      region = regionOf(me)
+      $('region').textContent = ''
       $('nickname').textContent = me.name
       $('notice').textContent = ''
       $('duel').textContent = ''
@@ -566,7 +594,23 @@ function syncGuest(dt, input) {
   }
   drive(w, me, input, dt)
 }
+let region = ''
+function regionOf(p) {
+  if (Math.abs(p.x) < 16 && Math.abs(p.z) < 30) return 'Dustwater'
+  return places.slice(8).find((o) => dist(o, p) < (o.name === 'Willow Springs' ? 19 : 16))?.name || ''
+}
 function hud() {
+  const here = regionOf(me)
+  if (here !== region && here && !me.heat && !w.heist && !me.down && !w.duel && w.battle !== 1) {
+    const label = $('region')
+    label.textContent = here
+    label.getAnimations().forEach((a) => a.cancel())
+    label.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 1, offset: 0.71 }, { opacity: 0 }],
+      { duration: 2350 },
+    )
+  }
+  region = here
   const item = near(w, me),
     b = destination(w, me),
     range = Math.round(dist(me, b))
@@ -635,12 +679,25 @@ function loop(now) {
     if (!running) return
     net?.update(now, input)
     if (!running) return
-    if (me.pace && now > nextStep) {
+    if (now > washTime) {
+      washTime = now + 700
+      const proximity = 1 - Math.hypot(me.x - spring.x, me.z - spring.z + 6.9) / 30
+      if (proximity > 0) waterSound(1.4, 0.25 * proximity * proximity, 740 + proximity * 1600)
+    }
+    if (me.pace && !me.air && now > nextStep) {
       nextStep = now + (me.mounted ? 260 : me.pace > 5 ? 280 : 421)
-      sound('step', me.mounted ? 1.2 : 0.49)
+      if (inSpring(me.x, me.z)) {
+        waterSound(0.22, me.mounted ? 0.24 : 0.13, 2150 + Math.random() * 1000)
+        tone(322, 81, 0.14, 0.083, 'sine')
+      } else {
+        sound('step', me.mounted ? 1.2 : 0.49)
+        if (Math.abs(me.x + 33) < 1.9 && Math.abs(me.z + 6) < 4.3)
+          tone(367, 168, 0.11, 0.09, 'triangle')
+      }
     }
     score(now)
     view.frame(w, me, look, dt)
+    if (me.down || w.duel) $('hud').classList.remove('scenic')
     if (me.down && modal) close(false)
     if (w.ending && !done) {
       done = true
@@ -744,6 +801,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault()
   keys.add(e.code)
   if (e.repeat) return
+  if (e.code === 'KeyV') $('hud').classList.toggle('scenic')
   if (e.code === 'KeyY') doAction('accept')
   if (e.code === 'KeyN') doAction('decline')
   if (e.code === 'KeyE') book.interact()

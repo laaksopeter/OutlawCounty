@@ -1,4 +1,4 @@
-import { places, dist, dateNum } from './geo.js'
+import { places, dist, dateNum, placeId } from './geo.js'
 import { goods, near } from './sim.js'
 import {
   offer,
@@ -279,7 +279,7 @@ export function menus({ state, dialog, close, act, sound, toast, save }) {
       '<div class="chart"><canvas id="atlas" width="940" height="940" title="Click a landmark to track it"></canvas><div>' +
         status(w, p) +
         '<div class="places">' +
-        places.map((b, i) => go(i, b.name, p.trail === i)).join('') +
+        places.map((b, i) => go(placeId(i), b.name, p.trail === placeId(i))).join('') +
         '</div>' +
         '<div class="row mapactions">' +
         go(15, 'Follow story', p.trail === 15) +
@@ -295,7 +295,7 @@ export function menus({ state, dialog, close, act, sound, toast, save }) {
           z: (260 * (e.clientY - r.top)) / r.height - 130,
         }
       const b = places.reduce((a, b) => (dist(q, b) < dist(q, a) ? b : a))
-      if (dist(b, q) < 16) trip(places.indexOf(b))
+      if (dist(b, q) < 16) trip(placeId(places.indexOf(b)))
     }
     one('book', () => journal())
     bind()
@@ -508,7 +508,17 @@ export function menus({ state, dialog, close, act, sound, toast, save }) {
     let name = '',
       text = '',
       buttons = ''
-    if (k === 'ranch') {
+    if (k === 'spring') {
+      name = 'Willow Springs'
+      text =
+        w.ending === 'public'
+          ? 'Bell nailed a copy of the deed to the pump. Nobody in Dustwater has paid a cent for water since.'
+          : w.ending === 'private'
+            ? 'The syndicate has put a toll on the water. A fresh coat of paint covers the old public notice.'
+            : 'This is the spring Rook wants. A crooked line of survey stakes cuts the whole town off from the water.'
+      text += ' A drink restores your health and stamina.'
+      buttons = button('drink', w.ending === 'private' ? 'Drink · $5' : 'Drink from the spring')
+    } else if (k === 'ranch') {
       name = 'Juniper Ranch'
       const amount = [150, 125, 225][w.ranch]
       text =

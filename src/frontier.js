@@ -293,13 +293,13 @@ export function frontier(scene) {
       g.position.set(o.x, ground(o.x, o.z) + (o.pace ? 0.073 * Math.abs(Math.sin(w.time * 9)) : 0), o.z)
       g.rotation.y += delta(g.rotation.y, -o.a) * Math.min(1, dt * 8)
     }
-    const townLight = Math.abs(p.x) < 15 && Math.abs(p.z) < 29
+    const outdoors = Math.min(1, Math.max(0, Math.max(Math.abs(p.x) - 13, Math.abs(p.z) - 26) / 5))
     light.position.set(
-      townLight ? Math.sign(p.x || 1) * 6 : p.x,
-      ground(p.x, p.z) + 2.8,
-      townLight ? Math.round((p.z - 7) / 14) * 14 + 7 : p.z,
+      p.x + 0.78 * Math.cos(p.a),
+      ground(p.x, p.z) + 3.22 + (p.mounted ? 0.98 : 0),
+      p.z + 0.78 * Math.sin(p.a),
     )
-    light.intensity = dark * (townLight ? 41 : 20)
+    light.intensity = dark * (4 + 9.5 * outdoors)
   }
 }
 

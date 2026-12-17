@@ -18,6 +18,8 @@ The ending is permanent for the **whole county**. Agree on a route with your pos
 
 ## Off the main trail
 
+- Set **M → Willow Springs** and ride west from the south end of Main Street. Press **E** by the wooden platform to drink. Water restores health and stamina. It stays free under the public deed and costs $5 after a private sale.
+- Follow wagon tracks under a moving sun, cross the creek by the falls and ride back by lantern light. Press **V** for an unobstructed view. A hit or a duel brings the interface back.
 - Hunt deer, trade pelts, deliver mail and read about your exploits in the Dustwater Gazette.
 - Play $5 blackjack or test your draw against Dutch at the saloon. Challenge another rider from the Posse tab of the journal. All currency is fictional.
 - Upgrade to a heavy revolver or racing saddle. Buy Juniper Ranch, build the barn and raise a windmill. The ranch earns up to $100 between collections while the county is running.
@@ -37,6 +39,7 @@ The ending is permanent for the **whole county**. Agree on a route with your pos
 | Reload or use a tonic | R or Q |
 | Journal, Gazette or map | J, N or M |
 | Accept or decline a duel | Y or N |
+| Hide or restore the HUD | V |
 | Menu | P or Escape |
 
 ## Riding together and saving
@@ -58,6 +61,7 @@ GitHub Pages serves the root of `main`. Commit generated `docs/game.js`, `docs/g
 - `src/sim.js`, `src/geo.js` and `src/nav.js` handle movement, line of sight, collisions, combat and navigation.
 - `src/county.js` and `src/coach.js` handle jobs, story, rewards and saved world state.
 - `src/art.js`, `src/world.js`, `src/frontier.js`, `src/models.js` and `src/view.js` build and render Dustwater, its inhabitants and the map.
+- `src/daylight.js` and `src/lamps.js` handle moving light and lanterns. `src/springs.js`, `src/motion.js`, `src/street.js` and `src/wilds.js` add scenery and environmental animation.
 - `src/posse.js` handles rooms and replication. On localhost, `?localtest` points at a development PeerServer on port 9131 at `/peer`.
 - `src/game.js`, `src/menus.js` and `src/style.css` handle input, menus, audio and local saves.
 - [Simulation tests](test/) cover both endings, job interactions, rescue, movement and persistence. See [third-party notices](docs/NOTICE.txt) for bundled dependencies and fonts.

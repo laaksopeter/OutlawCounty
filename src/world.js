@@ -1,13 +1,20 @@
+import { motion } from './motion.js'
+import { street } from './street.js'
+import { lit, lamplight } from './lamps.js'
+import { springs } from './springs.js'
+import { groundShade, paintTrails, wildGrass, brushMaterial, woodland, rim } from './wilds.js'
+import { daylight } from './daylight.js'
 import { Batch, T, PI, canvas, pixel, sign } from './art.js'
 import {
   ground,
+  spring,
+  onTrail,
   town,
   hide,
   camp,
   props,
   rng,
   clamp,
-  dayTime,
   grave,
   ranch,
   mine,
@@ -40,54 +47,7 @@ function route(x, z) {
 }
 export function landscape(scene) {
   scene.fog = new T.FogExp2(0xffbb8b, 0.0082)
-  const sky = new T.Mesh(
-    new T.SphereGeometry(380, 44, 24),
-    new T.ShaderMaterial({
-      uniforms: { night: { value: 0 }, noon: { value: 0 }, hour: { value: 0 } },
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader:
-        'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `
- uniform float night;uniform float noon;uniform float hour;
- varying vec3 dir;
- float hash(vec2 n){return fract(sin(dot(n,vec2(43.33,27.749)))*48457.531);}
- float noise(vec2 p){
- vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
- return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
- void main(){
- vec3 d=normalize(dir);
- vec3 sun=normalize(vec3(.265+.16*sin(hour*.125),.235+.37*noon,-1.));
- float h=max(d.y,0.);
- vec3 color=mix(vec3(1.,.755,.535),vec3(.96,.493,.435),smoothstep(.02,.29,h));
- color=mix(color,vec3(.205,.31,.61),smoothstep(.155,.7,h));
- color=mix(color,mix(vec3(1.,.83,.6),vec3(.16,.48,.75),smoothstep(.04,.49,h)),noon);
- vec2 p=floor(d.xz*100./(h+.08))/100.*2.+vec2(hour*.22,0.);
- float n=noise(p)*.54+noise(p*2.9)*.28+noise(p*9.)*.18;
- color=mix(color,mix(vec3(1.,.73,.46),vec3(.66,.40,.54),smoothstep(.48,.8,n)),smoothstep(.52,.555,n)*smoothstep(.055,.2,h)*.82);
- float l=length(d-sun);
- color+=vec3(.54,.385,.12)*exp(-l*6.);
- color=mix(color,vec3(1.,.99,.78),1.-smoothstep(.056,.059,l));
- float stars=step(.996,hash(floor(vec2(atan(d.x,d.z),d.y)*330.)))*smoothstep(.04,.3,d.y);
- vec3 indigo=mix(vec3(.39,.29,.415),vec3(.055,.077,.182),smoothstep(.0,.4,h));
- float moon=length(d-normalize(vec3(-.26,.33,-1.)));
- color=mix(color,indigo+stars*vec3(.9,.8,.62)+vec3(.64,.69,.78)*(1.-smoothstep(.043,.047,moon)+.46*exp(-moon*7.)),night);
- gl_FragColor=vec4(color,1.);}`,
-    }),
-  )
-  sky.frustumCulled = false
-  scene.add(sky)
-  const hemi = new T.HemisphereLight(0xfff3ea, 0xdb9ca2, 1.55)
-  scene.add(hemi)
-  const sun = new T.DirectionalLight(0xffdfad, 2.22)
-  sun.position.set(40, 52, -42)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -49, right: 49, top: 49, bottom: -49, near: 1, far: 165 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00026
-  sun.shadow.normalBias = 0.025
-  scene.add(sun)
+  const { sky, sun, update: lightCycle } = daylight(scene)
   const c = canvas(2048, 2048),
     data = c.createImageData(2048, 2048)
   for (let j = 0; j < 2048; j++)
@@ -104,12 +64,13 @@ export function landscape(scene) {
       if ((Math.abs(road - 2) < 0.12 || Math.abs(road - 1.25) < 0.12) && r() > 0.24) f -= 21
       if (r() < 0.024) f -= 39 * r()
       const m = (j * 2048 + i) * 4
+      const oasis = clamp((21 - Math.sqrt((x + 49) ** 2 + (z + 6) ** 2)) / 9, 0, 1)
       const prairie =
         Math.max(0, Math.min(1, (47 - Math.abs(x - 71) * 0.7 - Math.abs(z - 36)) / 15)) *
         Math.min(1, road / 3)
-      data.data[m] = 218 + f - prairie * 54
-      data.data[m + 1] = 147 + f
-      data.data[m + 2] = 86 + f * 0.8
+      data.data[m] = 212 + f - prairie * 61 - oasis * 97
+      data.data[m + 1] = 138 + f + prairie * 6 + oasis * 3
+      data.data[m + 2] = 78 + f * 0.86 - prairie * 12 - oasis * 5
       data.data[m + 3] = 255
     }
   c.putImageData(data, 0, 0)
@@ -126,11 +87,30 @@ export function landscape(scene) {
     c.fillRect(999 + Math.sin(j) * 1.2, y, 1.42, 1.62)
     c.fillRect(1002 + Math.sin(j + 2) * 1.2, y + 2.18, 1.55, 1.65)
   }
-  const g = new T.PlaneGeometry(286.72, 286.72, 180, 180).rotateX(-PI / 2),
+  const shade = groundShade(c)
+  paintTrails(c, shade)
+  const g = new T.PlaneGeometry(286.72, 286.72, 168, 168).rotateX(-PI / 2),
     p = g.attributes.position
-  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)))
+  // Concentrate terrain vertices at the bridge approaches instead of tessellating flat shop floors.
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i)
+    const axis = (coord, center) => {
+      const d = coord - center,
+        abs = Math.abs(d)
+      return (
+        center +
+        Math.sign(d) * (abs <= 16 ? abs * 0.43 : abs < 65 ? 6.88 + ((abs - 16) * 58.12) / 49 : abs)
+      )
+    }
+    const X = axis(x, -33),
+      Z = axis(z, -6)
+    p.setXYZ(i, X, ground(X, Z), Z)
+    // Reproject the painted terrain so the tracks stay aligned after subdivision.
+    g.attributes.uv.setXY(i, 0.5 + X / 286.72, 0.5 - Z / 286.72)
+  }
   g.computeVertexNormals()
-  const floor = new T.Mesh(g, new T.MeshLambertMaterial({ map: pixel(c) }))
+  const floor = new T.Mesh(g, lit(new T.MeshLambertMaterial({ map: pixel(c) })))
   floor.receiveShadow = true
   scene.add(floor)
   const far = new Batch()
@@ -165,10 +145,14 @@ export function landscape(scene) {
     far.add('tip', x, h * 0.24, z, w * 2.2, h * 0.92, w * 2.3, 0xb45636, 0, a)
   }
   far.mesh(scene, 0, 0, 0, false)
+  rim(scene)
+  const { wind, material } = brushMaterial()
   const cells = []
   for (let x0 = -120; x0 < 120; x0 += 40)
     for (let z0 = -120; z0 < 120; z0 += 40) {
-      const b = new Batch()
+      const b = new Batch(),
+        detailed = new Batch(),
+        distant = new Batch()
       for (let j = 0; j < 186; j++) {
         const x = x0 + r() * 40,
           z = z0 + r() * 40,
@@ -185,6 +169,18 @@ export function landscape(scene) {
         if (Math.hypot(x - hide.x, z - hide.z) < 9 || Math.hypot(x - camp.x, z - camp.z) < 9) continue
         if ((Math.abs(x) < 16 && Math.abs(z) < 29) || Math.abs(x - Math.max(0, -z - 29) * 0.72) < 4)
           continue
+        if (
+          onTrail(x, z, 2.6) ||
+          Math.hypot(x - spring.x, z - spring.z) < 17 ||
+          (Math.abs(z + 6) < 5 && x < -20 && x > -49)
+        ) {
+          // Consume the original draws so no tree shifts into an old rider position.
+          const calls = j < 10 ? 1 : j < 23 ? 7 : 10
+          for (let k = 0; k < calls; k++) r()
+          continue
+        }
+        if (j < 27)
+          shade(x, z, j < 10 ? 0.97 : j < 23 ? 1.62 : 2.51, j < 10 ? 0.89 : j < 23 ? 1.18 : 2.24, 0.86)
         if (j < 27 && ![camp, hide].some((p) => Math.hypot(x - p.x, z - p.z) < 12)) {
           const sw = j < 10 ? 0.28 : j < 23 ? 0.88 : 0.36
           obstacle(x, z, sw, sw, j < 10 ? 2.6 : j < 23 ? 0.72 : 4)
@@ -203,12 +199,27 @@ export function landscape(scene) {
             r(),
             r(),
           )
-        else if (j < 27) tree(b, x, y, z)
-        else grass(b, x, y, z)
+        else if (j < 27) {
+          tree(detailed, x, y, z)
+          distant.add(5, x, y + 1.68, z, 0.38, 3.36, 0.35, 0x663427)
+          distant.rock(x, y + 3.91, z, 4.85, 3.55, 4.3, x < 0 && z < -26 ? 0xcc7a31 : 0x747c34)
+        }
+        // Preserve seeded prop placement. Wind-driven grass replaces the old solid cones.
+        else for (let n = 0; n < 10; n++) r()
       }
-      cells.push({ x: x0 + 20, z: z0 + 20, obj: b.mesh(scene, 0, 0, 0, false) })
+      const brush = wildGrass(x0, z0, route, shade, material)
+      if (brush) scene.add(brush)
+      cells.push({
+        brush,
+        near: detailed.mesh(scene, 0, 0, 0, false),
+        far: distant.mesh(scene, 0, 0, 0, false),
+        x: x0 + 20,
+        z: z0 + 20,
+        obj: b.mesh(scene, 0, 0, 0, false),
+      })
     }
-  const streetSigns = town.map((place) => building(scene, place))
+  const interiors = []
+  const streetSigns = town.map((place) => building(scene, place, interiors))
   const b = new Batch()
   for (let i = 0; i < 510; i++) {
     const x = (r() - 0.5) * 13,
@@ -283,11 +294,11 @@ export function landscape(scene) {
     sign(scene, o.name.toUpperCase(), o.x - 4, 1.88, o.z + 2.1, 3.5, 0.7, 0)
     b.mesh(scene, o.x, y, o.z, false)
   }
+  floor.material.map.needsUpdate = true
   const update = frontier(scene),
-    daySky = new T.Color(0xfff0ef),
-    nightSky = new T.Color(0xa2afff),
-    dayFog = new T.Color(0xffba8c),
-    nightFog = new T.Color(0x493958)
+    water = springs(scene),
+    porches = street(scene),
+    ambient = motion(scene)
   return {
     sky,
     sun,
@@ -303,20 +314,27 @@ export function landscape(scene) {
       }
     },
     light(w, p, dt, quality) {
-      const hour = dayTime(w.time),
-        darkness = clamp((Math.abs(hour - 12) - 6.1) / 1.6, 0, 1)
-      sky.material.uniforms.night.value = darkness
-      sky.material.uniforms.noon.value = clamp((4.9 - Math.abs(hour - 12)) * 0.33, 0, 1)
-      sky.material.uniforms.hour.value = w.time / 30
-      hemi.intensity = 1.7 - darkness * 0.48
-      hemi.color.copy(daySky).lerp(nightSky, darkness)
-      hemi.groundColor.set(0xdb9ca2).lerp(nightFog, darkness)
-      sun.intensity = 2.35 - 1.86 * darkness
-      scene.fog.color.copy(dayFog).lerp(nightFog, darkness)
-      for (const cell of cells)
-        cell.obj.visible =
-          Math.abs(cell.x - p.x) < [68, 100, 141][quality] &&
-          Math.abs(cell.z - p.z) < [68, 100, 141][quality]
+      const darkness = lightCycle(w, p)
+      lamplight(w.time, darkness)
+      porches(darkness, w.time, p, quality)
+      ambient(w, p, darkness, quality)
+      wind.value = w.time
+      for (const item of interiors)
+        item.obj.visible = Math.hypot(p.x - item.x, p.z - item.z) < [18, 24, 32][quality]
+      for (const cell of cells) {
+        const d = Math.hypot(p.x - cell.x, p.z - cell.z)
+        const full = d < [40, 71, 100][quality]
+        if (cell.brush) {
+          cell.brush.visible = d < [53, 84, 108][quality]
+          const fraction = quality === 0 ? 0.48 : d > 61 ? 0.55 : 1
+          const geo = cell.brush.geometry
+          geo.setDrawRange(0, 3 * Math.floor((geo.attributes.position.count * fraction) / 3))
+        }
+        cell.obj.visible = d < [83, 116, 156][quality]
+        cell.near.visible = full
+        cell.far.visible = !full && cell.obj.visible
+      }
+      water(w, p, darkness, sky.material.uniforms.noon.value)
       update(w, p, dt, darkness)
     },
   }
@@ -339,14 +357,9 @@ function grass(b, x, y, z) {
     )
 }
 function tree(b, x, y, z) {
-  b.cyl(x, y + 1.7, z, 0.36, 3.6, 0.35, wood)
-  for (let i = 0; i < 5; i++) {
-    const X = x + Math.sin(i * 2.51) * 1.08,
-      Z = z + Math.cos(i * 2.51) * 1.08,
-      Y = y + 3.3 + r() * 1.9
-    b.rod(x, y + 1.64, z, X, Y, Z, 0.19, wood)
-    b.rock(X, Y, Z, 2.9, 2.6, 2.9, pick([0x586037, 0x798039, 0x80853b, 0x646933]), 0, i)
-  }
+  const seed = Math.floor(r() * 0xffffffff)
+  for (let i = 1; i < 10; i++) r()
+  woodland(b, x, y, z, seed)
 }
 function cactus(b, x, y, z, h) {
   const col = 0x477452
@@ -406,9 +419,9 @@ function waterTower(b, x, y, z) {
   for (let i = 0; i < 4; i++) b.cyl(x, 6.4 + i, z, 4.47, 0.16, 4.47, iron)
   b.add('tip', x, 10.62, z, 5.3, 1.8, 5.3, 0x58626a)
 }
-function building(scene, { s, z, color, i, name }) {
-  const b = new Batch(),
-    tall = [0, 3, 6].includes(i),
+function building(scene, { s, z, color, i, name }, interiors) {
+  let b = new Batch()
+  const tall = [0, 3, 6].includes(i),
     H = tall ? 7.7 : 5.1
   const box = (x, y, d, w, h, l, c) => b.box(s * x, y, z + d, w, h, l, c)
   const board = () => new T.Color(color).multiplyScalar(0.77 + r() * 0.39)
@@ -530,6 +543,8 @@ function building(scene, { s, z, color, i, name }) {
         k % 2 === 0 ? 0xffe0a1 : i === 3 ? 0x922d2b : 0x316b60,
       )
   }
+  b.mesh(scene)
+  b = new Batch()
   if (i === 3) {
     for (const k of [-1, 1]) {
       b.cyl(9.96 * s, 0.61, z + 3.96 * k, 0.25, 1.21, 0.25, wood)
@@ -552,17 +567,36 @@ function building(scene, { s, z, color, i, name }) {
   for (let j = 0; j < 3; j++) {
     box(13.6, 0.98 + j * 0.78, 0, 0.67, 0.1, 8, wood)
     for (let u = -6; u <= 6; u++) {
-      if (i === 1) box(13.56, 1.13 + j * 0.78, u * 0.55, 0.37, 0.19, 0.46, brass)
-      else
-        b.cyl(
-          13.53 * s,
-          1.25 + j * 0.78,
-          z + u * 0.55,
-          0.23,
-          0.43,
-          0.23,
-          pick([0x426848, 0xbb6c37, 0xf9bd6c, 0x46332e]),
-        )
+      const h = 1.04 + j * 0.78,
+        d = u * 0.55
+      const col = pick([0x426848, 0xbb6c37, 0xf9bd6c, 0x46332e])
+      if (i === 1) {
+        for (let k = 0; k < 2; k++)
+          box(13.56, h + 0.09 + k * 0.157, d, 0.4, 0.147, 0.47 - k * 0.045, brass)
+      } else if (i === 3) {
+        b.add(6, 13.53 * s, h + 0.18, z + d, 0.211, 0.36, 0.21, col)
+        b.add(6, 13.53 * s, h + 0.414, z + d, 0.089, 0.156, 0.088, col)
+        b.add(6, 13.53 * s, h + 0.185, z + d, 0.219, 0.124, 0.219, 0xeac28a)
+        b.add(6, 13.53 * s, h + 0.493, z + d, 0.094, 0.058, 0.094, 0xbf8037)
+      } else if (i === 4) {
+        b.cyl(s * 13.52, h + 0.048, z + d, 0.51, 0.064, 0.47, col)
+        b.cyl(s * 13.52, h + 0.152, z + d, 0.316, 0.19, 0.309, col)
+        b.cyl(s * 13.52, h + 0.096, z + d, 0.329, 0.053, 0.324, 0x452421)
+      } else if (i === 7 || i === 6) {
+        box(13.53, h + 0.34, d + 0.263, 0.61, 0.714, 0.05, wood)
+        if (i === 7) {
+          box(13.53, h + 0.121, d, 0.54, 0.23, 0.41, 0xd9ab70)
+          box(13.529, h + 0.121, d, 0.578, 0.24, 0.039, 0x492322)
+        } else {
+          box(13.71, h + 0.42, d, 0.15, 0.136, 0.103, brass)
+          b.add('ring', s * 13.6, h + 0.32, z + d, 0.171, 0.18, 0.195, brass, 0, PI / 2)
+          box(13.55, h + 0.19, d, 0.062, 0.21, 0.054, brass)
+        }
+      } else {
+        box(13.53, h + 0.214, d, 0.5, 0.422, 0.5, i === 5 ? 0x735139 : col)
+        box(13.264, h + 0.218, d, 0.042, 0.119, 0.285, 0xefd096)
+        if (i === 2 || i === 5) box(13.254, h + 0.21, d, 0.046, 0.08, 0.14, iron)
+      }
     }
   }
   for (const k of [-1, 1]) {
@@ -580,6 +614,6 @@ function building(scene, { s, z, color, i, name }) {
   }
   if (i === 2)
     sign(scene, 'WANTED', 6.99 * s, 1.81, z - 2.06, 0.86, 1.18, (-s * PI) / 2, '#eecc90', '#44211c')
-  b.mesh(scene)
+  interiors.push({ x: s * 10, z, obj: b.mesh(scene) })
   return boardGroup
 }

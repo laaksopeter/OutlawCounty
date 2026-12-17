@@ -15,6 +15,8 @@ import {
   dist,
   angle,
   gate,
+  springStop,
+  springId,
   town,
   hide,
   camp,
@@ -199,6 +201,7 @@ export function destination(w, p) {
   }
   if (id === 13 && w.coach) return w.coach
   if (id === 13 && train(w).stopped) return { ...train(w), name: 'Green mail car', mail: true }
+  if (id === springId) return springStop
   return places[id] || town[1]
 }
 export function near(w, p) {
@@ -266,7 +269,7 @@ export function action(w, p, key, id, emit) {
     return
   }
   if (key === 'trail') {
-    if (Number.isInteger(id) && id >= 0 && id <= 15) p.trail = id
+    if (Number.isInteger(id) && id >= 0 && id <= springId) p.trail = id
     return
   }
   if (key === 'mount' && !p.mounted && dist(p, p.horse) < 2.65 && clear(p, p.horse, 0.25)) {
@@ -357,7 +360,7 @@ export function action(w, p, key, id, emit) {
       if (w.ending === 'public')
         say('My kids still have water because of you, Deputy. Bell has extra pay for your posse.')
       else if (w.ending === 'private')
-        say('Two cents for a cup of water. The syndicate must have paid you well.')
+        say('Five dollars for a drink of water. The syndicate must have paid you well.')
       else if (w.battle === 2)
         say('Please take the deed to Bell. We can’t afford to buy our water back.')
       else if (w.proof.every(Boolean))

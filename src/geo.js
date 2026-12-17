@@ -23,9 +23,77 @@ export const ranch = { x: 71, z: 36, name: 'Juniper Ranch' },
   mine = { x: -82, z: -66, name: 'Silver Cut' },
   depot = { x: -9, z: 72, name: 'South Station' },
   grave = { x: 86, z: -31, name: 'Boot Hill' }
+export const spring = { x: -49, z: -6, name: 'Willow Springs' }
+export const springStop = { x: -41, z: 1, name: spring.name }
+// One set of waypoints for wagon ruts, vegetation clearances and the paper map.
+export const routes = [
+  [
+    [0, 29],
+    [-17, 31],
+    [-29, 22],
+    [-37, 9],
+    [springStop.x, springStop.z],
+  ],
+  [
+    [0, 29],
+    [8, 33],
+    [34, 40],
+    [55, 52],
+    [71, 53],
+    [71, 40],
+  ],
+  [
+    [0, -29],
+    [3, -34],
+    [39, -36],
+    [70, -33],
+    [86, -30],
+  ],
+  [
+    [0, -29],
+    [-2, -34],
+    [-23, -39],
+    [-48, -55],
+    [-81, -66],
+  ],
+  [
+    [0, 29],
+    [-24, 35],
+    [-62, 44],
+  ],
+  [
+    [0, -29],
+    [16, -49],
+    [32, -69],
+    [46, -82],
+  ],
+  [
+    [0, 29],
+    [-6, 53],
+    [-9, 73],
+  ],
+  [
+    [0, -30],
+    [0, 30],
+  ],
+]
+export function onTrail(x, z, margin) {
+  for (const path of routes)
+    for (let j = 1; j < path.length; j++) {
+      const [ax, az] = path[j - 1],
+        dx = path[j][0] - ax,
+        dz = path[j][1] - az
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1)
+      if ((x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2 < margin * margin) return true
+    }
+  return false
+}
 export const gate = { x: ranch.x, z: ranch.z + 15.5, name: 'South gate' }
 export const trackZ = 79
-export const places = [...town, hunt, camp, hide, ranch, mine, depot, grave]
+// 15 is reserved for the automatic story trail in older saves.
+export const springId = 16
+export const places = [...town, hunt, camp, hide, ranch, mine, depot, grave, springStop]
+export const placeId = (i) => (i === 15 ? springId : i)
 export const dayTime = (t) => (16.5 + t / 30) % 24
 export const dateNum = (t) => 1 + Math.floor((16.5 + t / 30) / 24)
 export function rail(t) {
@@ -61,7 +129,23 @@ export function ground(x, z) {
     0,
     1,
   )
-  return raw * flat
+  const sx = x - spring.x,
+    sz = z - spring.z
+  const valley = clamp((Math.hypot(sx, sz) - 17) / 10, 0, 1)
+  const pool = Math.hypot(sx / 11, sz / 8)
+  const creek =
+    clamp((2.3 - Math.abs(sz)) / 0.91, 0, 1) * clamp((26 - sx) / 2, 0, 1) * clamp((sx - 6) / 2, 0, 1)
+  const riverbed = Math.max(clamp((1 - pool) * 6, 0, 1), creek)
+  const bridge = clamp((2.6 - Math.abs(sx - 16)) * 1.45, 0, 1) * clamp((6 - Math.abs(sz)) * 0.51, 0, 1)
+  return raw * flat * valley * (1 - creek) - riverbed * 0.44 * (1 - bridge) + 0.37 * bridge
+}
+export function inSpring(x, z) {
+  const sx = x - spring.x,
+    sz = z - spring.z
+  return (
+    ((sx * sx) / 121 + (sz * sz) / 64 < 1 || (sx > 5 && sx < 25 && Math.abs(sz) < 2.18)) &&
+    ground(x, z) < 0.075
+  )
 }
 export const walls = []
 const buckets = new Map()
@@ -110,6 +194,9 @@ for (const o of [camp, hide]) {
   obstacle(o.x, o.z - 3, 4.18, 3.9, 2.3)
   obstacle(o.x + 6, o.z - 3, 1.42, 2.86, 1.65)
 }
+obstacle(-49, -16, 21, 7, 9)
+obstacle(-61, -10, 4, 10, 5)
+for (const side of [-1, 1]) obstacle(-33 + side * 1.89, -6, 0.16, 8.3, 1.18)
 obstacle(ranch.x, ranch.z - 6, 10, 6)
 obstacle(ranch.x - 9, ranch.z - 6, 2.2, 2.2, 9)
 obstacle(mine.x, mine.z - 6.8, 17, 8.5)

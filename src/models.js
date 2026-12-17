@@ -28,6 +28,14 @@ export function cowboy(scene, type, index) {
   const c = law ? 0x253656 : bad ? 0x9a3824 : colors[index % 6],
     hat = type === 'rook' ? 0xffe9ab : law ? 0xcd9051 : bad ? ink : hats[index % 6]
   const b = new Batch()
+  const cloth = law
+    ? gold
+    : bad
+      ? 0x362232
+      : npc
+        ? [0xe09827, 0x392846, 0x3d664d, 0xbd4e2e][index % 4]
+        : red
+  const jacket = bad ? 0x542128 : npc ? [0x723a22, 0x3b4751, 0x985128, 0x352631][index % 4] : 0x563827
   b.oval(0, 1.23, 0, 0.7, 0.84, 0.49, c)
   b.cyl(0, 1.05, 0, 0.532, 0.29, 0.426, c)
   b.box(0, 1.28, -0.207, 0.088, 0.47, 0.04, 0x36282a)
@@ -36,6 +44,28 @@ export function cowboy(scene, type, index) {
     b.rod(k * 0.23, 1.47, -0.125, k * 0.17, 0.99, -0.19, 0.094, leather, 5)
     b.box(k * 0.119, 1.78, -0.196, 0.043, 0.045, 0.043, ink)
     b.oval(k * 0.2, 1.72, 0, 0.093, 0.16, 0.095, skin)
+  }
+  for (const side of [-1, 1]) {
+    if (npc || bad || law) {
+      b.oval(side * 0.174, 1.242, -0.142, 0.246, 0.588, 0.259, jacket)
+      b.rod(side * 0.224, 1.491, -0.232, side * 0.079, 1.193, -0.247, 0.041, 0xa66437, 5)
+    }
+    b.box(side * 0.123, 1.825, -0.218, 0.091, 0.022, 0.041, shoe, 0, 0, side * 0.15)
+    b.box(side * 0.118, 1.775, -0.219, 0.04, 0.061, 0.036, ink)
+    b.oval(side * 0.178, 1.84, 0.041, 0.158, 0.26, 0.334, shoe)
+    b.oval(side * 0.294, 1.937, 0, 0.355, 0.063, 0.596, hat, 0.043, 0, side * 0.18)
+    b.box(side * 0.162, 0.796, 0.19, 0.169, 0.177, 0.067, 0x20293a, 0.14)
+    if (type === 'player') {
+      b.rod(0, 1.374, 0.239, side * 0.21, 1.448, 0.152, 0.036, 0xabcabe, 5)
+      b.box(side * 0.25, 1.516, 0.025, 0.137, 0.058, 0.329, shoe)
+    }
+  }
+  for (let i = 0; i < 3; i++) b.oval(0, 1.14 + i * 0.12, -0.253, 0.034, 0.043, 0.029, gold)
+  b.box(0.249, 2.001, 0.112, 0.066, 0.084, 0.11, gold, 0, -0.41)
+  if (type === 'player' || type === 'rook') {
+    b.oval(-0.136, 0.881, 0.249, 0.278, 0.321, 0.17, leather)
+    b.box(-0.136, 0.932, 0.338, 0.267, 0.119, 0.051, shoe)
+    b.box(-0.136, 0.906, 0.37, 0.055, 0.069, 0.026, gold)
   }
   if (type === 'player' || bad) {
     for (let n = 0; n < 6; n++)
@@ -51,19 +81,23 @@ export function cowboy(scene, type, index) {
   b.box(0.305, 1.02, 0.088, 0.081, 0.175, 0.109, shoe, -0.4)
   b.oval(0, 1.763, -0.034, 0.44, 0.513, 0.439, skin)
   b.oval(0, 1.78, 0.064, 0.474, 0.5, 0.408, shoe)
-  b.oval(0, 1.646, -0.103, 0.403, 0.25, 0.337, 0x442827)
+  if (!npc || index % 3 === 0) b.oval(0, 1.646, -0.103, 0.403, 0.25, 0.337, npc ? 0x887658 : 0x442827)
+  else b.oval(0, 1.691, -0.234, 0.245, 0.065, 0.08, shoe)
   b.box(0, 1.744, -0.242, 0.086, 0.093, 0.092, skin)
   b.cyl(0, 1.93, 0, 0.89, 0.056, 0.81, hat, 0.043)
   b.cyl(0, 2.038, 0.006, 0.54, 0.224, 0.55, hat, 0.044)
   b.cyl(0, 1.99, 0.008, 0.565, 0.062, 0.56, leather, 0.044)
-  b.cyl(0, 1.535, 0, 0.5, 0.112, 0.509, law ? gold : red)
-  b.rock(0, 1.47, -0.245, 0.355, 0.25, 0.144, law ? gold : red)
+  b.cyl(0, 1.535, 0, 0.5, 0.112, 0.509, cloth)
+  b.rock(0, 1.47, -0.245, 0.355, 0.25, 0.144, cloth)
   if (law) b.cyl(-0.2, 1.368, -0.21, 0.136, 0.052, 0.136, gold, PI / 2)
   if (bad) b.box(0, 1.678, -0.208, 0.357, 0.16, 0.11, ink)
   const body = b.mesh(pivot)
   const scarf = new Batch()
-    .box(0.06, 0, 0.182, 0.174, 0.057, 0.41, red, 0.15, 0.34)
-    .box(0.14, -0.066, 0.427, 0.138, 0.05, 0.249, 0xe14424, 0.38, 0.46)
+    .oval(0, 0, 0.071, 0.17, 0.143, 0.167, cloth)
+    .box(0.11, -0.04, 0.244, 0.184, 0.056, 0.407, cloth, 0.18, 0.52)
+    .box(0.241, -0.108, 0.468, 0.164, 0.046, 0.224, cloth, 0.29, 0.62)
+    .box(0.268, -0.112, 0.509, 0.171, 0.06, 0.033, 0xf6aa51, 0.29, 0.62)
+    .box(0.072, -0.118, 0.29, 0.114, 0.042, 0.38, cloth, 0.51, 0.09)
     .mesh(pivot, 0, 1.55, 0.17)
   const limbs = []
   for (const k of [-1, 1]) {
@@ -73,6 +107,8 @@ export function cowboy(scene, type, index) {
     leg.cyl(0, -0.7, 0, 0.237, 0.394, 0.24, shoe)
     leg.cyl(0, -0.535, 0, 0.247, 0.054, 0.25, leather)
     leg.box(0, -0.836, -0.056, 0.224, 0.183, 0.391, shoe)
+    leg.box(k * 0.076, -0.77, 0.012, 0.126, 0.061, 0.272, leather)
+    leg.cyl(0, -0.824, 0.174, 0.122, 0.052, 0.127, gold, 0, 0, PI / 2)
     leg.box(0, -0.914, -0.056, 0.232, 0.043, 0.411, ink)
     const arm = new Batch()
     arm.rod(0, 0, 0, k * 0.078, -0.34, 0, 0.22, c)
@@ -109,8 +145,11 @@ export function cowboy(scene, type, index) {
       ride = p.mounted
     pivot.position.y = (ride ? 1.01 : 0) + Math.abs(Math.sin(t)) * v * 0.075
     badge.visible = !!p.badge
-    body.rotation.x = -v * 0.05
+    body.rotation.x = -v * 0.051 + 0.006 * Math.sin(t * 1.6)
+    body.position.y = 0.009 * Math.sin(t * 1.6)
+    pivot.rotation.y = ride ? Math.sin(t) * 0.027 : Math.sin(t) * v * 0.071
     scarf.rotation.z = Math.sin(t) * 0.21
+    scarf.rotation.y = 0.18 * Math.cos(t * 1.6) + 0.31 * v
     scarf.rotation.x = 0.17 - v * 0.43
     pivot.rotation.z = p.down ? -1.18 : p.hit ? -0.21 : 0
     pivot.position.y += p.rise || 0
@@ -173,7 +212,23 @@ export function horse(scene, index, deer = false) {
     b.cyl(0, 1.87, -0.44, 0.172, 0.27, 0.134, 0x703321)
     b.oval(0, 1.987, -0.705, 0.346, 1.074, 0.456, mane, -0.55)
   }
-  b.mesh(pivot)
+  if (!deer) {
+    for (let i = 0; i < 7; i++)
+      b.oval(0, 1.72 + i * 0.094, -0.58 - i * 0.062, 0.194, 0.26, 0.28, mane, -0.61)
+    b.cyl(0, 1.81, 0.715, 0.389, 0.943, 0.395, 0x665341, 0, 0, PI / 2)
+    for (const k of [-1, 1]) {
+      b.cyl(0.326 * k, 1.81, 0.715, 0.409, 0.069, 0.414, shoe, 0, 0, PI / 2)
+      b.cyl(0.468 * k, 1.81, 0.715, 0.28, 0.026, 0.276, 0xb8966d, 0, 0, PI / 2)
+      b.box(k * 0.484, 1.336, 0.502, 0.227, 0.388, 0.526, leather, 0.19)
+      b.box(k * 0.576, 1.439, 0.497, 0.088, 0.178, 0.524, shoe, 0.19)
+      b.box(k * 0.618, 1.373, 0.478, 0.028, 0.116, 0.083, gold, 0.19)
+      b.rod(k * 0.19, 1.722, -0.23, k * 0.51, 0.836, -0.21, 0.056, leather)
+      b.add('ring', k * 0.518, 0.836, -0.21, 0.29, 0.267, 0.257, gold, 0, PI / 2)
+      b.oval(k * 0.247, 2.181, -1.304, 0.088, 0.087, 0.099, ink)
+      b.cyl(k * 0.267, 2.067, -1.316, 0.088, 0.05, 0.088, gold, 0, 0, PI / 2)
+    }
+  }
+  const trunk = b.mesh(pivot)
   const tail = new Batch()
     .oval(0, -0.44, 0.129, 0.346, 1.17, 0.408, mane, -0.31)
     .mesh(pivot, 0, 1.46, 1.059)
@@ -193,6 +248,7 @@ export function horse(scene, index, deer = false) {
     const t = model.phase,
       v = Math.min(1, (p.pace || 0) / 4)
     pivot.position.y = Math.abs(Math.sin(t)) * v * 0.07 + (p.rise || 0)
+    trunk.rotation.x = deer ? 0 : 0.013 * Math.sin(t * 1.24) + v * 0.034 * Math.sin(t)
     tail.rotation.z = 0.26 * Math.sin(t)
     tail.rotation.x = -v * 0.39
     for (const { j, k, m } of legs) m.rotation.x = v * 0.57 * Math.sin(t + k * 1.35 + (j > 0 ? PI : 0))

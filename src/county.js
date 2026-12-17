@@ -2,6 +2,7 @@ import { escort, hireCoach, cancelCoach } from './coach.js'
 import {
   trackZ,
   gate,
+  springStop,
   hide,
   camp,
   grave,
@@ -114,6 +115,7 @@ export function objective(w, p, b) {
   if (b === w.coach)
     return (b.fight ? 'Ambush' : b.waiting ? 'Catch up' : 'Escort') + ' · ' + b.hp + '%'
   if (b === depot || b.mail) return train(w).stopped ? 'Take the dispatch' : 'Signal the train'
+  if (b === springStop) return 'Rest at the spring'
   if (b === ranch) return w.ranch ? 'Tend your ranch' : 'Talk to June'
   return 'On the trail'
 }
@@ -126,6 +128,7 @@ export function countyNear(w, p) {
     }
   if (!w.coach && car.stopped && dist(p, car) < 5.8 && Math.abs(p.x - car.x) < 4.9)
     return { label: 'Lift the dispatch', act: 'express' }
+  if (dist(p, springStop) < 4.3) return { label: 'Willow Springs', act: 'spring' }
   if (dist(p, grave) < 4.2)
     return { label: w.battle === 1 ? 'Hold Boot Hill' : 'Inspect empty grave', act: 'grave' }
   if (dist(p, ranch) < 5) return { label: 'Juniper Ranch', act: 'ranch' }
@@ -313,6 +316,28 @@ export function countyAction(w, p, key, id, emit) {
     all = (msg) => say(msg, '*')
   const site = countyNear(w, p)?.act
   const atShop = (i) => !p.mounted && dist(p, town[i]) < 2.95
+  if (key === 'drink') {
+    if (site !== 'spring') return true
+    const fee = w.ending === 'private' ? 5 : 0
+    if (p.heat || w.battle === 1 || w.coach?.fight) {
+      say('Lose the law and finish the fight before resting.')
+      return true
+    }
+    if (p.hp >= 100 && p.energy >= 99) {
+      say('Already rested.')
+      return true
+    }
+    if (p.cash < fee) {
+      say('The syndicate charges $5 for water.')
+      return true
+    }
+    p.cash -= fee
+    p.hp = 100
+    p.energy = 100
+    sound('buy')
+    say('Rested at Willow Springs' + (fee ? '  ·  −$5' : ''))
+    return true
+  }
   if (key === 'jump') {
     if (
       !p.air &&

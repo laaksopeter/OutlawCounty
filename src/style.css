@@ -872,3 +872,52 @@ p {
     display: none;
   }
 }
+#hud.scenic {
+  visibility: hidden;
+}
+#region {
+  position: absolute;
+  left: 50%;
+  bottom: 27%;
+  opacity: 0;
+  transform: translateX(-50%);
+  color: #ffefc9;
+  font:
+    clamp(21px, 3.05vw, 51px) Rye,
+    Georgia,
+    serif;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  text-shadow:
+    0 0.065em 0.06em #200a0d,
+    0 0 0.42em #1d0c17;
+  padding: 0 0.82em;
+  text-align: center;
+  white-space: nowrap;
+  background: linear-gradient(90deg, transparent, #1c0a144a, transparent);
+}
+#region:not(:empty)::before,
+#region:not(:empty)::after {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ffd38d, transparent);
+}
+#region::before {
+  top: 0;
+}
+#region::after {
+  bottom: 0;
+}
+#view {
+  background: #a76544;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 13vw 1vw #260d270f;
+}

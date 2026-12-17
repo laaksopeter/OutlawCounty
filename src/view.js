@@ -1,4 +1,4 @@
-import { ranch, grave, mine, depot, trackZ } from './geo.js'
+import { ranch, grave, mine, depot, trackZ, springStop, routes, inSpring } from './geo.js'
 import { train } from './county.js'
 import { T, PI } from './art.js'
 import { landscape } from './world.js'
@@ -18,16 +18,17 @@ import {
 } from './sim.js'
 const $ = (id) => document.getElementById(id)
 const paint = ['#efb444', '#52efd9', '#7abeff', '#e978d6']
-export function map(canvas, w, p, full = false) {
-  const c = canvas.getContext('2d'),
-    size = canvas.width,
-    scale = full ? size / 260 : size / 89
-  c.save()
+let chart
+function countyChart() {
+  const base = document.createElement('canvas')
+  base.width = base.height = 1024
+  const c = base.getContext('2d')
+  c.translate(512, 512)
+  c.scale(1024 / 260, 1024 / 260)
   c.fillStyle = '#e9c893'
-  c.fillRect(0, 0, size, size)
-  c.translate(size / 2, size / 2)
-  c.scale(scale, scale)
-  if (!full) c.translate(-p.x, -p.z)
+  c.fillRect(-130, -130, 260, 260)
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
   function line(points, width, color) {
     c.beginPath()
     for (const [x, z] of points) c.lineTo(x, z)
@@ -35,15 +36,7 @@ export function map(canvas, w, p, full = false) {
     c.lineWidth = width
     c.stroke()
   }
-  function dot(x, z, r, color) {
-    c.beginPath()
-    c.arc(x, z, r, 0, PI * 2)
-    c.fillStyle = color
-    c.fill()
-    c.strokeStyle = '#492b25'
-    c.lineWidth = 0.62
-    c.stroke()
-  }
+
   for (let j = 0; j < 1800; j++) {
     c.fillStyle = '#643a231b'
     c.fillRect(Math.sin(j * 3.4) * 129, Math.cos(j * 57.2) * 129, 0.6, 0.5)
@@ -64,29 +57,114 @@ export function map(canvas, w, p, full = false) {
         '#986b4599',
       )
     }
+
+  c.strokeStyle = '#88553677'
+  c.lineWidth = 0.55
+  c.strokeRect(-119, -119, 238, 238)
+  for (const path of routes) {
+    line(path, 3, '#af75489c')
+    line(path, 1.75, '#f9dda4')
+  }
   for (const [x, z] of [
-    [46, -83],
-    [-48, -55],
-    [-67, 44],
-    [0, 125],
-    [0, -125],
-  ])
+    [-96, -86],
+    [-91, -91],
+    [-86, -86],
+    [61, -98],
+    [68, -101],
+    [98, 9],
+    [106, 12],
+    [-95, 19],
+    [-89, 17],
+    [-88, 23],
+    [34, 95],
+    [41, 94],
+  ]) {
     line(
       [
-        [0, z < 0 ? -27 : 29],
-        [x, z],
+        [x - 3, z],
+        [x, z - 4],
+        [x + 3, z],
       ],
-      2,
-      '#e1af77',
+      0.65,
+      '#a36b43',
     )
+    line(
+      [
+        [x - 1, z - 1],
+        [x, z - 4],
+      ],
+      0.5,
+      '#a36b43',
+    )
+  }
+  c.fillStyle = '#509596'
+  c.beginPath()
+  c.ellipse(-49, -6, 11, 7.9, 0, 0, Math.PI * 2)
+  c.fill()
   line(
     [
-      [0, 60],
-      [0, -64],
+      [-43, -6],
+      [-24, -6],
     ],
-    8,
-    '#f4dba4',
+    3,
+    '#509596',
   )
+  line(
+    [
+      [-33, -10],
+      [-33, -2],
+    ],
+    2.3,
+    '#915530',
+  )
+  for (let x = -119; x <= 119; x += 2)
+    line(
+      [
+        [x, trackZ - 1.2],
+        [x, trackZ + 1.2],
+      ],
+      0.6,
+      '#98654c',
+    )
+  for (const s of [-0.6, 0.6])
+    line(
+      [
+        [-119, trackZ + s],
+        [119, trackZ + s],
+      ],
+      0.48,
+      '#664232',
+    )
+  return base
+}
+function label(c, text, x, z) {
+  c.strokeStyle = '#f4d59e'
+  c.lineJoin = 'round'
+  c.lineWidth = 1.35
+  c.strokeText(text, x, z)
+  c.fillText(text, x, z)
+}
+export function map(canvas, w, p, full = false) {
+  const c = canvas.getContext('2d'),
+    size = canvas.width,
+    scale = full ? size / 260 : size / 89
+  c.save()
+  c.fillStyle = '#e9c893'
+  c.fillRect(0, 0, size, size)
+  c.translate(size / 2, size / 2)
+  c.scale(scale, scale)
+  if (!full) c.translate(-p.x, -p.z)
+  function dot(x, z, r, color) {
+    c.beginPath()
+    c.arc(x, z, r, 0, PI * 2)
+    c.fillStyle = color
+    c.fill()
+    c.strokeStyle = '#492b25'
+    c.lineWidth = 0.62
+    c.stroke()
+  }
+  chart ??= countyChart()
+  c.drawImage(chart, -130, -130, 260, 260)
   for (const b of town) {
     c.fillStyle = destination(w, p) === b ? '#903931' : '#71513e'
     c.fillRect(b.x - 3.5, b.z - 5.6, 7, 11.2)
@@ -94,40 +172,14 @@ export function map(canvas, w, p, full = false) {
       c.fillStyle = '#352120'
       c.font = 'bold 5px Georgia'
       c.textAlign = b.s === 1 ? 'left' : 'right'
-      c.fillText(b.name, b.x + b.s * 5, b.z + 1.5)
+      label(c, b.name, b.x + b.s * 5, b.z + 1.5)
     }
   }
-  for (const o of [ranch, grave, mine, depot])
-    line(
-      [
-        [0, o.z < 0 ? -29 : 29],
-        [o.x, o.z],
-      ],
-      1.75,
-      '#bc8d59',
-    )
-  line(
-    [
-      [-120, trackZ],
-      [120, trackZ],
-    ],
-    1.15,
-    '#835643',
-  )
   const t = train(w)
   c.fillStyle = '#33473a'
   c.fillRect(t.x - 6, trackZ - 1, 12, 2)
   if (w.coach) dot(w.coach.x, w.coach.z, 2.4, '#4af5d5')
   for (const o of w.cattle) if (!o.home) dot(o.x, o.z, 1.7, '#95cecb')
-  for (const b of [camp, hide, hunt, ranch, grave, mine, depot]) {
-    dot(b.x, b.z, 2, '#995133')
-    if (full) {
-      c.fillStyle = '#573728'
-      c.textAlign = 'center'
-      c.font = 'bold 6px Georgia'
-      c.fillText(b.name, b.x, b.z - 5)
-    }
-  }
   for (const n of w.actors)
     if (
       !n.down &&
@@ -139,6 +191,15 @@ export function map(canvas, w, p, full = false) {
     ) {
       dot(n.x, n.z, n.type === 'deer' ? 1 : 1.4, n.type === 'deer' ? '#b28753' : '#d23923')
     }
+  for (const b of [camp, hide, hunt, ranch, grave, mine, depot, springStop]) {
+    dot(b.x, b.z, 2, '#995133')
+    if (full) {
+      c.fillStyle = '#573728'
+      c.textAlign = 'center'
+      c.font = 'bold 6px Georgia'
+      label(c, b.name, b === springStop ? -67 : b.x, b === springStop ? 9 : b.z - 5)
+    }
+  }
   if (!p.mounted) dot(p.horse.x, p.horse.z, 1.7, '#fff6d1')
   const b = destination(w, p),
     a = angle(p, b),
@@ -376,7 +437,7 @@ export function createView(prefs) {
           q.down ? 'Help ' + q.name : q.name,
         )
       if (q === p && !q.mounted && dist(q, q.horse) < 36) pin(q.horse, 2.86, '#fff0bc', '', 4)
-      if (q.pace > 4 && Math.random() < 0.72) {
+      if (q.pace > 4 && !inSpring(q.x, q.z) && Math.random() < 0.72) {
         const o = flecks[dust++ % flecks.length]
         o.visible = true
         o.position.set(q.x + 0.5 * (Math.random() - 0.5), ground(q.x, q.z) + 0.12, q.z)

@@ -1,3 +1,4 @@
+import { lit } from './lamps.js'
 import * as T from 'three'
 import { rng } from './sim.js'
 export { T }
@@ -50,7 +51,7 @@ function grain() {
     c.fillStyle = 'rgb(' + [f, f, f] + ')'
     c.fillRect(i % 64, i >> 6, 1, 1)
   }
-  return new T.MeshLambertMaterial({ map: pixel(c, true), vertexColors: true, flatShading: true })
+  return lit(new T.MeshLambertMaterial({ map: pixel(c, true), vertexColors: true, flatShading: true }))
 }
 // Bake static pieces into one vertex buffer per terrain cell or moving limb.
 export class Batch {
@@ -132,10 +133,23 @@ export function sign(parent, str, x, y, z, w, h, rot, col = '#38251e', ink = '#f
     H = c.canvas.height
   c.fillStyle = col
   c.fillRect(0, 0, 320, H)
+  const weather = rng(Math.floor(h * 130 + w * 30))
+  for (let i = 0; i < H * 2; i++) {
+    c.fillStyle = weather() < 0.5 ? '#16081542' : '#ffdf8e37'
+    c.fillRect(weather() * 320, weather() * H, 2 + weather() * 21, 1)
+  }
   c.strokeStyle = ink
   c.lineWidth = 1.6
   c.strokeRect(4, 4, 312, H - 8)
+  for (const x of [10, 310])
+    for (const y of [9, H - 9]) {
+      c.fillStyle = '#dba85e'
+      c.fillRect(x - 1.5, y - 1.5, 3, 3)
+    }
   c.fillStyle = ink
+  c.shadowColor = '#28152296'
+  c.shadowOffsetY = 2
+  c.shadowOffsetX = 1
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.font = Math.floor(H * 0.7) + 'px Rye, Georgia, serif'

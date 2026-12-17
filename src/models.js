@@ -23,10 +23,10 @@ export function cowboy(scene, type, index) {
   const model = creature(scene),
     { pivot } = model
   const law = type === 'law',
-    bad = type === 'bandit',
+    bad = type === 'robber' || type === 'bandit' || type === 'raider' || type === 'rook',
     npc = type === 'local'
   const c = law ? 0x253656 : bad ? 0x9a3824 : colors[index % 6],
-    hat = law ? 0xcd9051 : bad ? ink : hats[index % 6]
+    hat = type === 'rook' ? 0xffe9ab : law ? 0xcd9051 : bad ? ink : hats[index % 6]
   const b = new Batch()
   b.oval(0, 1.23, 0, 0.7, 0.84, 0.49, c)
   b.cyl(0, 1.05, 0, 0.532, 0.29, 0.426, c)
@@ -36,6 +36,11 @@ export function cowboy(scene, type, index) {
     b.rod(k * 0.23, 1.47, -0.125, k * 0.17, 0.99, -0.19, 0.094, leather, 5)
     b.box(k * 0.119, 1.78, -0.196, 0.043, 0.045, 0.043, ink)
     b.oval(k * 0.2, 1.72, 0, 0.093, 0.16, 0.095, skin)
+  }
+  if (type === 'player' || bad) {
+    for (let n = 0; n < 6; n++)
+      b.cyl(-0.17 + 0.069 * n, 1.416 - n * 0.073, 0.225, 0.039, 0.126, 0.04, gold, 0, 0, -0.71)
+    b.cyl(0, 1.07, 0, 0.58, 0.033, 0.44, leather)
   }
   b.rod(-0.245, 1.488, 0.132, 0.208, 0.997, 0.228, 0.105, leather, 5)
   b.cyl(0, 0.947, 0, 0.602, 0.141, 0.51, shoe)
@@ -85,6 +90,10 @@ export function cowboy(scene, type, index) {
       arm: arm.mesh(pivot, k * 0.319, 1.411, 0),
     })
   }
+  const badge = new Batch()
+    .add('tip', 0, 0, 0, 0.24, 0.24, 0.06, gold)
+    .add('tip', 0, 0, 0, 0.24, 0.24, 0.06, gold, 0, 0, PI)
+    .mesh(pivot, -0.17, 1.38, -0.218)
   const loot = new Batch()
     .oval(0, 0, 0, 0.68, 0.78, 0.66, 0xd99e59)
     .cyl(0, 0.334, 0, 0.258, 0.163, 0.23, 0xb48039)
@@ -99,9 +108,13 @@ export function cowboy(scene, type, index) {
       v = Math.min(1, p.pace / 4),
       ride = p.mounted
     pivot.position.y = (ride ? 1.01 : 0) + Math.abs(Math.sin(t)) * v * 0.075
+    badge.visible = !!p.badge
     body.rotation.x = -v * 0.05
     scarf.rotation.z = Math.sin(t) * 0.21
     scarf.rotation.x = 0.17 - v * 0.43
+    pivot.rotation.z = p.down ? -1.18 : p.hit ? -0.21 : 0
+    pivot.position.y += p.rise || 0
+    if (p.down) pivot.position.y -= 0.14
     loot.visible = !!p.loot
     flash.visible = p.shot > 0.27
     for (const { k, leg, arm } of limbs) {
@@ -179,7 +192,7 @@ export function horse(scene, index, deer = false) {
     pose(model, p, dt)
     const t = model.phase,
       v = Math.min(1, (p.pace || 0) / 4)
-    pivot.position.y = Math.abs(Math.sin(t)) * v * 0.07
+    pivot.position.y = Math.abs(Math.sin(t)) * v * 0.07 + (p.rise || 0)
     tail.rotation.z = 0.26 * Math.sin(t)
     tail.rotation.x = -v * 0.39
     for (const { j, k, m } of legs) m.rotation.x = v * 0.57 * Math.sin(t + k * 1.35 + (j > 0 ? PI : 0))

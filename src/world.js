@@ -1,23 +1,55 @@
 import { Batch, T, PI, canvas, pixel, sign } from './art.js'
-import { ground, town, hide, camp, props, rng, clamp } from './sim.js'
+import {
+  ground,
+  town,
+  hide,
+  camp,
+  props,
+  rng,
+  clamp,
+  dayTime,
+  grave,
+  ranch,
+  mine,
+  depot,
+  trackZ,
+  obstacle,
+} from './geo.js'
+import { frontier } from './frontier.js'
 const r = rng(2708),
   pick = (arr) => arr[Math.floor(r() * arr.length)]
 const wood = 0x78432d,
-  trim = 0xffcd83,
   dark = 0x40282a,
   iron = 0x39404a,
   brass = 0xe79a38
 const lumber = [0x985132, 0xbc7041, 0xaa613b, 0x9b5630]
+function route(x, z) {
+  if (z < -29)
+    return Math.min(
+      Math.abs(x + 0.72 * (z + 29)),
+      Math.abs(x - 2.15 * (z + 29)) * 0.5,
+      Math.abs(z + 31) + Math.max(0, -x),
+    )
+  if (z > 29)
+    return Math.min(
+      Math.abs(x + 0.21 * (z - 29)),
+      Math.abs(z - 29 + x * 0.235) + Math.max(0, x),
+      Math.abs(z - 29 - x * 0.301) + Math.max(0, -x),
+    )
+  return Math.abs(x)
+}
 export function landscape(scene) {
   scene.fog = new T.FogExp2(0xffbb8b, 0.0082)
   const sky = new T.Mesh(
     new T.SphereGeometry(380, 44, 24),
     new T.ShaderMaterial({
+      uniforms: { night: { value: 0 }, noon: { value: 0 }, hour: { value: 0 } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader:
         'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `
+ uniform float night;uniform float noon;uniform float hour;
  varying vec3 dir;
  float hash(vec2 n){return fract(sin(dot(n,vec2(43.33,27.749)))*48457.531);}
  float noise(vec2 p){
@@ -25,22 +57,28 @@ export function landscape(scene) {
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
  void main(){
  vec3 d=normalize(dir);
- vec3 sun=normalize(vec3(.44,.21,-1.));
+ vec3 sun=normalize(vec3(.265+.16*sin(hour*.125),.235+.37*noon,-1.));
  float h=max(d.y,0.);
  vec3 color=mix(vec3(1.,.755,.535),vec3(.96,.493,.435),smoothstep(.02,.29,h));
  color=mix(color,vec3(.205,.31,.61),smoothstep(.155,.7,h));
- vec2 p=floor(d.xz*100./(h+.08))/100.*2.;
+ color=mix(color,mix(vec3(1.,.83,.6),vec3(.16,.48,.75),smoothstep(.04,.49,h)),noon);
+ vec2 p=floor(d.xz*100./(h+.08))/100.*2.+vec2(hour*.22,0.);
  float n=noise(p)*.54+noise(p*2.9)*.28+noise(p*9.)*.18;
  color=mix(color,mix(vec3(1.,.73,.46),vec3(.66,.40,.54),smoothstep(.48,.8,n)),smoothstep(.52,.555,n)*smoothstep(.055,.2,h)*.82);
  float l=length(d-sun);
  color+=vec3(.54,.385,.12)*exp(-l*6.);
  color=mix(color,vec3(1.,.99,.78),1.-smoothstep(.056,.059,l));
+ float stars=step(.996,hash(floor(vec2(atan(d.x,d.z),d.y)*330.)))*smoothstep(.04,.3,d.y);
+ vec3 indigo=mix(vec3(.39,.29,.415),vec3(.055,.077,.182),smoothstep(.0,.4,h));
+ float moon=length(d-normalize(vec3(-.26,.33,-1.)));
+ color=mix(color,indigo+stars*vec3(.9,.8,.62)+vec3(.64,.69,.78)*(1.-smoothstep(.043,.047,moon)+.46*exp(-moon*7.)),night);
  gl_FragColor=vec4(color,1.);}`,
     }),
   )
   sky.frustumCulled = false
   scene.add(sky)
-  scene.add(new T.HemisphereLight(0xfff3ea, 0xdb9ca2, 1.55))
+  const hemi = new T.HemisphereLight(0xfff3ea, 0xdb9ca2, 1.55)
+  scene.add(hemi)
   const sun = new T.DirectionalLight(0xffdfad, 2.22)
   sun.position.set(40, 52, -42)
   sun.castShadow = true
@@ -56,7 +94,7 @@ export function landscape(scene) {
     for (let i = 0; i < 2048; i++) {
       const x = (i - 1024) * 0.14,
         z = (j - 1024) * 0.14,
-        road = Math.abs(x - Math.max(0, -z - 29) * 0.72)
+        road = route(x, z)
       let f =
         (r() - 0.48) * 22 +
         Math.sin(x * 2 + z) * 2 +
@@ -66,12 +104,28 @@ export function landscape(scene) {
       if ((Math.abs(road - 2) < 0.12 || Math.abs(road - 1.25) < 0.12) && r() > 0.24) f -= 21
       if (r() < 0.024) f -= 39 * r()
       const m = (j * 2048 + i) * 4
-      data.data[m] = 215 + f
+      const prairie =
+        Math.max(0, Math.min(1, (47 - Math.abs(x - 71) * 0.7 - Math.abs(z - 36)) / 15)) *
+        Math.min(1, road / 3)
+      data.data[m] = 218 + f - prairie * 54
       data.data[m + 1] = 147 + f
       data.data[m + 2] = 86 + f * 0.8
       data.data[m + 3] = 255
     }
   c.putImageData(data, 0, 0)
+  const sand = rng(15)
+  for (let i = 0; i < 1900; i++) {
+    const x = 1024 + (sand() - 0.5) * 77,
+      z = 795 + sand() * 458
+    c.fillStyle = i % 2 ? '#87412f4a' : '#ffd49552'
+    c.fillRect(x, z, sand() * 2.3 + 1, 1)
+  }
+  for (let j = 0; j < 90; j++) {
+    c.fillStyle = '#6736243e'
+    const y = 810 + j * 5
+    c.fillRect(999 + Math.sin(j) * 1.2, y, 1.42, 1.62)
+    c.fillRect(1002 + Math.sin(j + 2) * 1.2, y + 2.18, 1.55, 1.65)
+  }
   const g = new T.PlaneGeometry(286.72, 286.72, 180, 180).rotateX(-PI / 2),
     p = g.attributes.position
   for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)))
@@ -111,6 +165,7 @@ export function landscape(scene) {
     far.add('tip', x, h * 0.24, z, w * 2.2, h * 0.92, w * 2.3, 0xb45636, 0, a)
   }
   far.mesh(scene, 0, 0, 0, false)
+  const cells = []
   for (let x0 = -120; x0 < 120; x0 += 40)
     for (let z0 = -120; z0 < 120; z0 += 40) {
       const b = new Batch()
@@ -118,9 +173,22 @@ export function landscape(scene) {
         const x = x0 + r() * 40,
           z = z0 + r() * 40,
           y = ground(x, z) - 0.055
+        if (
+          Math.abs(z - trackZ) < 5 ||
+          Math.hypot(x - depot.x, z - depot.z) < 18 ||
+          Math.hypot(x - ranch.x, z - ranch.z) < 20 ||
+          Math.hypot(x - grave.x, z - grave.z) < 16 ||
+          Math.hypot(x - mine.x, z - mine.z) < 14 ||
+          route(x, z) < 4.4
+        )
+          continue
         if (Math.hypot(x - hide.x, z - hide.z) < 9 || Math.hypot(x - camp.x, z - camp.z) < 9) continue
         if ((Math.abs(x) < 16 && Math.abs(z) < 29) || Math.abs(x - Math.max(0, -z - 29) * 0.72) < 4)
           continue
+        if (j < 27 && ![camp, hide].some((p) => Math.hypot(x - p.x, z - p.z) < 12)) {
+          const sw = j < 10 ? 0.28 : j < 23 ? 0.88 : 0.36
+          obstacle(x, z, sw, sw, j < 10 ? 2.6 : j < 23 ? 0.72 : 4)
+        }
         if (j < 10) cactus(b, x, y, z, 0.52 + r() * 0.8)
         else if (j < 23)
           b.rock(
@@ -138,7 +206,7 @@ export function landscape(scene) {
         else if (j < 27) tree(b, x, y, z)
         else grass(b, x, y, z)
       }
-      b.mesh(scene, 0, 0, 0, false)
+      cells.push({ x: x0 + 20, z: z0 + 20, obj: b.mesh(scene, 0, 0, 0, false) })
     }
   for (const place of town) building(scene, place)
   const b = new Batch()
@@ -215,7 +283,32 @@ export function landscape(scene) {
     sign(scene, o.name.toUpperCase(), o.x - 4, 1.88, o.z + 2.1, 3.5, 0.7, 0)
     b.mesh(scene, o.x, y, o.z, false)
   }
-  return { sky, sun }
+  const update = frontier(scene),
+    daySky = new T.Color(0xfff0ef),
+    nightSky = new T.Color(0xa2afff),
+    dayFog = new T.Color(0xffba8c),
+    nightFog = new T.Color(0x493958)
+  return {
+    sky,
+    sun,
+    light(w, p, dt, quality) {
+      const hour = dayTime(w.time),
+        darkness = clamp((Math.abs(hour - 12) - 6.1) / 1.6, 0, 1)
+      sky.material.uniforms.night.value = darkness
+      sky.material.uniforms.noon.value = clamp((4.9 - Math.abs(hour - 12)) * 0.33, 0, 1)
+      sky.material.uniforms.hour.value = w.time / 30
+      hemi.intensity = 1.7 - darkness * 0.48
+      hemi.color.copy(daySky).lerp(nightSky, darkness)
+      hemi.groundColor.set(0xdb9ca2).lerp(nightFog, darkness)
+      sun.intensity = 2.35 - 1.86 * darkness
+      scene.fog.color.copy(dayFog).lerp(nightFog, darkness)
+      for (const cell of cells)
+        cell.obj.visible =
+          Math.abs(cell.x - p.x) < [68, 100, 141][quality] &&
+          Math.abs(cell.z - p.z) < [68, 100, 141][quality]
+      update(w, p, dt, darkness)
+    },
+  }
 }
 function grass(b, x, y, z) {
   const c = pick([0xb6973f, 0xe7ab44, 0x958139, 0xb87532, 0x788045])
@@ -392,6 +485,49 @@ function building(scene, { s, z, color, i, name }) {
     i === 1 ? '#e3b378' : i === 3 ? '#662d25' : '#3e2720',
     i === 1 ? '#35212b' : '#ffdc98',
   )
+  // Projecting signs can be read while looking down Main Street.
+  const icon = ['GOODS', 'BANK', 'LAW', 'SALOON', 'HORSES', 'GUNS', 'BEDS', 'POST'][i]
+  box(4.12, 3.25, 4.4, 2.12, 0.12, 0.13, iron)
+  for (const x of [3.56, 4.5]) box(x, 3, 4.4, 0.06, 0.52, 0.08, iron)
+  box(4.02, 2.73, 4.4, 1.98, 0.73, 0.14, dark)
+  for (const k of [-1, 1])
+    sign(
+      scene,
+      icon,
+      s * 4.02,
+      2.73,
+      z + 4.4 + k * 0.08,
+      1.95,
+      0.71,
+      k === 1 ? 0 : PI,
+      i === 3 ? '#852a24' : i === 1 ? '#85432a' : '#233639',
+    )
+  if (i === 3 || i === 0) {
+    for (let k = 0; k < 10; k++)
+      box(
+        4.77,
+        3.18,
+        -5.1 + k * 1.11,
+        1.13,
+        0.14,
+        1.11,
+        k % 2 === 0 ? 0xffe0a1 : i === 3 ? 0x922d2b : 0x316b60,
+      )
+  }
+  if (i === 3) {
+    for (const k of [-1, 1]) {
+      b.cyl(9.96 * s, 0.61, z + 3.96 * k, 0.25, 1.21, 0.25, wood)
+      b.cyl(9.96 * s, 1.21, z + 3.96 * k, 1.75, 0.14, 1.75, 0x175645)
+      b.cyl(9.96 * s, 1.35, z + 3.96 * k, 0.14, 0.29, 0.14, brass)
+    }
+  }
+  if (i === 2) for (let k = 0; k < 9; k++) box(8.15 + 0.43 * k, 1.62, 3.26, 0.065, 3.21, 0.073, iron)
+  if (i === 5)
+    for (let k = -2; k <= 2; k++) {
+      const zz = z + 4.87
+      b.rod(s * (10 + 0.45 * k), 0.42, zz, s * (10.35 + 0.45 * k), 2.31, zz, 0.093, iron)
+      box(10 + 0.45 * k, 0.59, 4.87, 0.23, 0.84, 0.13, wood)
+    }
   // Interiors and shopkeepers
   box(12.58, 0.63, 0, 1, 1.14, 7.32, wood)
   box(12.54, 1.24, 0, 1.28, 0.12, 7.56, 0xd18b4c)
@@ -413,6 +549,11 @@ function building(scene, { s, z, color, i, name }) {
         )
     }
   }
+  for (const k of [-1, 1]) {
+    b.oval(s * 12.78, 2.03, z + k * 0.088, 0.043, 0.064, 0.046, dark)
+    b.rod(s * 13, 1.78, z + k * 0.28, s * 12.59, 1.33, z + k * 0.31, 0.16, 0x4e4131)
+  }
+  box(12.76, 1.91, 0, 0.09, 0.064, 0.24, dark)
   box(13, 1.48, 0, 0.48, 0.79, 0.66, 0x29323b)
   b.oval(s * 12.96, 1.99, z, 0.47, 0.58, 0.42, 0xbf7a50)
   b.cyl(s * 12.96, 2.23, z, 0.89, 0.082, 0.89, dark)

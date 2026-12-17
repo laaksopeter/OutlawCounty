@@ -139,7 +139,7 @@ test('Hunting, general store, healing, parcel, and save round trip', () => {
   assert.equal(q.ammo, 5)
 })
 test('Resuming a wanted save or falling forfeits loot and up to $15', () => {
-  const { w, p, step } = make()
+  const { p, step } = make()
   p.loot = 125
   p.heat = 60
   p.cash = 7

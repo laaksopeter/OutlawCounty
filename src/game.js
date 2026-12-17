@@ -1,20 +1,18 @@
+import { menus } from './menus.js'
+import { persistent, restore, objective, clock, ready } from './county.js'
+import { dateNum } from './geo.js'
 import {
   world,
   addPlayer,
   action,
   tick,
   drive,
-  goods,
   near,
   destination,
   dist,
   angle,
   delta,
   clamp,
-  town,
-  camp,
-  hide,
-  hunt,
 } from './sim.js'
 import { createView, map } from './view.js'
 import { newCode, connect } from './posse.js'
@@ -34,12 +32,34 @@ const write = (key, v) => {
     return false
   }
 }
+const escapeHud = (text) => String(text).replace(/[&<>]/g, (c) => '&#' + c.charCodeAt(0) + ';')
 const clean = (s) =>
   String(s || '')
     .replace(/[^a-zA-Z0-9 _-]/g, '')
     .trim()
     .slice(0, 14) || 'Rider'
-const prefs = { name: 'Rider', color: 0, volume: 0.45, sens: 1, quality: 1, ...read('prefs') }
+let slot = clamp(Number(read('active')) || 1, 1, 3),
+  guests = {},
+  saveId = () => 'county' + slot
+const legacy = () => (slot === 1 ? read('save') : null)
+const snapshot = () => read(saveId()) || (legacy() ? { rider: legacy() } : null)
+let visitor = read('visitor')
+if (typeof visitor !== 'string' || visitor.length !== 32) {
+  visitor = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('')
+  write('visitor', visitor)
+}
+const prefs = {
+  assist: 1,
+  music: 0.38,
+  name: 'Rider',
+  color: 0,
+  volume: 0.45,
+  sens: 1,
+  quality: 1,
+  ...read('prefs'),
+}
 let mode = 'solo',
   code = '',
   running = false,
@@ -51,7 +71,7 @@ let mode = 'solo',
   id = 'host',
   latest,
   wait = false,
-  hasSave = read('save')
+  hasSave = snapshot()
 let inputs = {},
   keys = new Set(),
   lastSave = 0,
@@ -62,7 +82,38 @@ let inputs = {},
   noticeTimer,
   hurtTimer
 const look = { a: 0, pitch: 0.195, zoom: 4.68, aim: false }
-let audio
+let audio,
+  done = false,
+  hitTime = 0
+const book = menus({
+  state: () => ({ w, p: me, mode, code, modal }),
+  act: doAction,
+  dialog,
+  close,
+  sound,
+  toast,
+  save,
+})
+let barTime = 0,
+  barIndex = 0
+function score(now) {
+  if (!prefs.music || !audio || now < barTime) return
+  const hot = me.heat || w.battle === 1 || w.coach?.fight
+  const tune = hot
+    ? [110, 164.81, 110, 146.83, 98, 146.83, 98, 130.81]
+    : [
+        146.83, 220, 293.66, 349.23, 164.81, 220, 261.63, 329.63, 130.81, 196, 261.63, 293.66, 110,
+        164.81, 220, 196,
+      ]
+  const note = tune[barIndex % tune.length],
+    volume = prefs.music * (hot ? 0.26 : 0.18)
+  tone(note, note * 0.998, 1.62, volume, 'triangle')
+  tone(note * 2, note * 1.99, 0.55, volume * 0.43, 'sine', 0.03)
+  if (barIndex % 4 === 0) tone(note * 0.5, note * 0.499, 2.5, volume, 'sine')
+  if (!hot && barIndex % 8 === 3) tone(note * 1.48, note * 1.5, 1.36, volume * 0.42, 'sine', 0.16)
+  barTime = now + (hot ? 248 : 486) + (!hot && barIndex % 16 === 15 ? 3500 : 0)
+  barIndex++
+}
 function tone(start, end, len, vol = 0.15, kind = 'sine', offset = 0) {
   if (!audio || !prefs.volume) return
   const osc = audio.createOscillator(),
@@ -134,6 +185,8 @@ function toast(text, ms = 3500) {
 function emit(ev) {
   if (mode === 'host') net?.sendEvent(ev)
   if (ev.to && ev.to !== '*' && ev.to !== id) return
+  if (ev.s === 'gun' && me) view?.trace(ev, w)
+  if (ev.gun === id && ev.actor >= 0) hitTime = performance.now() + 180
   if (ev.msg) toast(ev.msg)
   if (ev.s) sound(ev.s, ev.x != null && me ? 1 / (1 + dist(me, ev) * 0.08) : 1)
   if (ev.hit === id) {
@@ -149,8 +202,10 @@ function doAction(act, target = -1) {
 }
 function save() {
   if (!running || mode === 'join' || !me) return
-  if (!write('save', me)) toast('Storage unavailable. This ride will not be saved.')
-  else hasSave = read('save')
+  net?.remember()
+  if (!write(saveId(), { rider: me, county: persistent(w), guests, stamp: Date.now() }))
+    toast('Storage unavailable. This ride will not be saved.')
+  else hasSave = snapshot()
 }
 function resetInput() {
   keys.clear()
@@ -159,6 +214,7 @@ function resetInput() {
 }
 function lock() {
   if (!running || modal) return
+  lockStarted = performance.now()
   try {
     $('view')
       .requestPointerLock?.()
@@ -178,7 +234,7 @@ function dialog(kind, title, html, wide = false) {
 function close(pointer = true) {
   modal = ''
   $('shade').hidden = true
-  if (running && pointer) lock()
+  if (running && pointer && mouseLook) lock()
 }
 function back() {
   if (modal === 'waiting') {
@@ -193,7 +249,79 @@ function home() {
   $('hud').hidden = true
   $('loading').hidden = true
   $('solo').textContent = hasSave ? 'Continue ride' : 'Ride solo'
+  $('chapter').textContent = hasSave
+    ? 'County ' + slot + '   ·   ' + clean(hasSave.rider.name) + '   ·   $' + (hasSave.rider.cash ?? 25)
+    : 'The Last Deed'
   $('posse').textContent = 'Play with friends'
+}
+function saves() {
+  const listing = [1, 2, 3]
+    .map((i) => {
+      const data = read('county' + i) || (i === 1 && read('save') ? { rider: read('save') } : null)
+      return (
+        '<button data-slot="' +
+        i +
+        '" class="' +
+        (slot === i ? 'primary' : '') +
+        '">County ' +
+        i +
+        ' · ' +
+        (data
+          ? clean(data.rider.name) +
+            ' · $' +
+            data.rider.cash +
+            ' · ' +
+            (data.county?.ending
+              ? 'Complete'
+              : (data.county?.proof?.filter(Boolean).length || 0) + '/3 leads')
+          : 'New game') +
+        '</button>'
+      )
+    })
+    .join('')
+  dialog(
+    'saves',
+    'Choose a county',
+    '<p>Each county keeps its own land, riders and story. Pick a new slot to start fresh. Your current progress stays in its slot.</p><div class="stack">' +
+      listing +
+      (hasSave ? '<button id="fresh">Restart county ' + slot + '</button>' : '') +
+      '</div>',
+  )
+  if ($('fresh'))
+    $('fresh').onclick = () => {
+      dialog(
+        'restart',
+        'Restart county ' + slot + '?',
+        '<p>This replaces this county’s story, land, cash and guest records. The other counties are untouched.</p><div class="row"><button id="no">Cancel</button><button id="yes">Start over</button></div>',
+      )
+      $('no').onclick = saves
+      $('yes').onclick = () => {
+        const original = snapshot()
+        const rider = addPlayer(world(), 'host', prefs.name)
+        if (
+          !write('previous' + slot, original) ||
+          !write(saveId(), { rider, guests: {}, county: persistent(world()), stamp: Date.now() })
+        ) {
+          dialog(
+            'saves',
+            'Storage full',
+            '<p>Could not make a backup. Your original county is still here.</p>',
+          )
+          return
+        }
+        hasSave = snapshot()
+        close(false)
+        home()
+      }
+    }
+  for (const b of document.querySelectorAll('[data-slot]'))
+    b.onclick = () => {
+      slot = Number(b.dataset.slot)
+      write('active', slot)
+      hasSave = snapshot()
+      close(false)
+      home()
+    }
 }
 function leave() {
   startup++
@@ -230,6 +358,8 @@ function pause() {
           : 'Leave room') +
       '</button></div>',
   )
+  $('resume').insertAdjacentHTML('afterend', '<button id="journal">Journal & posse</button>')
+  $('journal').onclick = () => book.journal()
   $('resume').onclick = () => close()
   $('quit').onclick = leave
   $('options').onclick = settings
@@ -241,11 +371,11 @@ function guide() {
     'guide',
     'Field guide',
     `
- <p><strong>The bank job</strong> &nbsp; Walk into the bank on the right. Use E near the counter, crack the safe, and stay inside for four seconds. Leave, whistle for your horse, and ride to the gold marker. Press E at the fire.</p>
- <p><strong>Earn an honest dollar</strong> &nbsp; Take a bounty at the sheriff’s office, hunt deer and sell pelts, or carry mail from the post office. Pick any destination on the map.</p>
- <p><strong>Riding with friends</strong> &nbsp; One rider hosts. The rest join with the six-character code. The host keeps their progress. Guests start fresh and share the spoils of bounties and robberies.</p>
- <p><strong>Controls</strong><br>WASD move &nbsp; · &nbsp; Shift sprint or gallop &nbsp; · &nbsp; Mouse look &nbsp; · &nbsp; Wheel zoom<br>Right click aim &nbsp; · &nbsp; Left click shoot &nbsp; · &nbsp; R reload &nbsp; · &nbsp; Q heal<br>E interact, mount or dismount &nbsp; · &nbsp; H whistle &nbsp; · &nbsp; M map &nbsp; · &nbsp; Esc or P menu<br>Arrow keys turn and tilt &nbsp; · &nbsp; Space fires &nbsp; · &nbsp; F toggles aim</p>
- <small>Click the scene to capture the mouse, or drag to turn. Red marks hostiles, white marks your horse. Friendly fire is off. You lose up to $15 and any unstashed loot if you fall or quit while wanted.</small>`,
+ <p><strong>The Last Deed</strong> &nbsp; Rook is stealing the town’s spring. Open J to follow three leads, then take the fight to Boot Hill. The posse decides the fate of the town together. Keep riding after the ending.</p>
+ <p><strong>On the trail</strong> &nbsp; WASD moves. Hold Shift to sprint. Space jumps. Click to capture your mouse, or drag to turn. Scroll to zoom. E interacts or mounts. H calls, mounts or dismounts your horse.</p>
+ <p><strong>In a fight</strong> &nbsp; Hold right click or press F to aim. Aim assist centers a nearby target when you raise the gun. Fire with left click or 1. R reloads. Q uses a tonic. Get close to a fallen friend and press E to revive them. Friendly fire is off.</p>
+ <p><strong>Finding your way</strong> &nbsp; J opens the journal, N reads the Gazette and M sets a route. P opens the menu. Red marks danger, white marks your horse, and gold shows the trail.</p>
+ <small>Solo pauses in menus. In a posse time keeps moving. If you fall or quit while wanted, you lose up to $15 and unstashed cash. Save slots live in the host’s browser. Returning guests need the same browser and the same host county.</small>`,
     true,
   )
 }
@@ -257,18 +387,20 @@ function settings() {
  <label>Rider name <input id="rider" maxlength="14" autocomplete="off"></label>
  <label>Shirt <select id="color"><option>Turquoise</option><option>Vermilion</option><option>Blue</option><option>Ochre</option></select></label>
  <label>Graphics <select id="quality"><option>Low</option><option>Balanced</option><option>High</option></select></label>
+ <label>Aim assist <select id="assist"><option>Off</option><option>On first aim</option></select></label>
  <label>Mouse speed <input id="sens" type="range" min="0.3" max="2" step=".05"></label>
+ <label>Music <input id="music" type="range" min="0" max="1" step=".05"></label>
  <label>Volume <input id="volume" type="range" min="0" max="1" step=".05"></label>
  <div class="stack"><small>Rider name and shirt apply on the next ride. Posse colors follow join order.</small>
  <button id="apply" class="primary">Save settings</button></div>`,
   )
   $('rider').value = prefs.name
-  for (const k of ['quality', 'color']) $(k).selectedIndex = prefs[k]
-  for (const k of ['volume', 'sens']) $(k).value = prefs[k]
+  for (const k of ['quality', 'color', 'assist']) $(k).selectedIndex = prefs[k]
+  for (const k of ['volume', 'music', 'sens']) $(k).value = prefs[k]
   $('apply').onclick = () => {
     prefs.name = clean($('rider').value)
-    for (const k of ['quality', 'color']) prefs[k] = $(k).selectedIndex
-    for (const k of ['volume', 'sens']) prefs[k] = Number($(k).value)
+    for (const k of ['quality', 'color', 'assist']) prefs[k] = $(k).selectedIndex
+    for (const k of ['volume', 'music', 'sens']) prefs[k] = Number($(k).value)
     write('prefs', prefs)
     back()
   }
@@ -281,9 +413,10 @@ function posse() {
  <label>Rider name <input id="rider" maxlength="14" autocomplete="off"></label>
  <div class="stack"><button class="primary" id="host">Host a ride</button>
  <div class="row"><input id="code" placeholder="Room code" maxlength="6" aria-label="Room code" style="width:55%;text-transform:uppercase"><button id="join">Join ride</button></div>
- <small id="warn">Share the six-character code privately. Keep the host tab open and active. Guests ride for this session only. Online rooms use PeerJS signaling and a direct connection between browsers.</small></div>`,
+ <small id="warn">Share the six-character code privately. Keep the host tab open and active. Rejoin the same host’s county from this browser to recover your gear. Online rooms use PeerJS signaling and a direct connection between browsers.</small></div>`,
   )
   $('rider').value = prefs.name
+  if (/^#posse=[A-Z0-9]{6}$/.test(location.hash)) $('code').value = location.hash.slice(7)
   function begin(kind) {
     const key = $('code').value.toUpperCase().trim()
     if (kind === 'join' && !/^[A-Z0-9]{6}$/.test(key)) {
@@ -301,85 +434,7 @@ function posse() {
   }
 }
 function atlas() {
-  const places = [...town, hunt, camp, hide]
-  dialog(
-    'map',
-    'Outlaw County',
-    `<div class="chart"><canvas id="atlas" width="780" height="780"></canvas><div><p>Set your trail</p>
- <div class="places">` +
-      places
-        .map(
-          (b, i) =>
-            '<button data-trail="' +
-            i +
-            '" class="' +
-            (me.trail === i ? 'primary' : '') +
-            '">' +
-            b.name +
-            '</button>',
-        )
-        .join('') +
-      '</div><p style="margin:14px 0 0"><strong>$' +
-      me.cash +
-      ' &nbsp; · &nbsp; ' +
-      me.pelts +
-      ' pelts</strong><br>' +
-      me.wins +
-      ' getaways &nbsp; · &nbsp; ' +
-      me.contracts +
-      ' bounties</p><small>Gold marks your destination. Your horse is white. Red marks hostiles.</small></div></div>',
-    true,
-  )
-  map($('atlas'), w, me, true)
-  for (const button of document.querySelectorAll('[data-trail]'))
-    button.onclick = () => {
-      doAction('trail', Number(button.dataset.trail))
-      close()
-    }
-}
-function shop(i) {
-  const detail = [
-    'Pelts fetch $12 each. You have ' + me.pelts + '.',
-    'The strongbox holds $125. Stay inside during the job, then stash the cash at Coyote Hollow.',
-    'Clear the Red Bluff camp for $60 per rider. Return here to get paid.',
-    'Stew and coffee restore health and stamina.',
-    'Call your horse out front or buy a faster saddle.',
-    'The heavy revolver drops a bandit in one hit.',
-    'A night’s rest restores health and stamina.',
-    'Ride to Coyote Hollow with the mail for $20.',
-  ][i]
-  dialog(
-    'shop',
-    town[i].name,
-    '<p>' +
-      detail +
-      '</p><div class="stack">' +
-      goods[i]
-        .map(
-          ([act, title, cost]) =>
-            '<button data-act="' +
-            act +
-            '">' +
-            (act === 'bounty' && w.bandits && !w.actors.some((n) => n.type === 'bandit' && !n.down)
-              ? 'Collect bounty'
-              : title) +
-            (cost ? ' &nbsp; $' + cost : '') +
-            '</button>',
-        )
-        .join('') +
-      '</div>',
-  )
-  for (const b of document.querySelectorAll('[data-act]'))
-    b.onclick = () => {
-      doAction(b.dataset.act)
-      close()
-    }
-}
-function interact() {
-  const it = near(w, me)
-  if (it?.act === 'shop') shop(it.shop)
-  else if (it) doAction('use')
-  else toast('Move closer to your horse, a local or a shop counter.')
+  book.atlas()
 }
 function error(msg) {
   leave()
@@ -407,14 +462,22 @@ async function start(kind, key) {
     view ??= createView(prefs)
     inputs = {}
     w = world()
+    const stored = snapshot()
+    guests = stored?.guests || {}
     if (kind !== 'join') {
-      me = addPlayer(w, id, prefs.name, read('save'))
+      restore(w, stored?.county)
+      me = addPlayer(w, id, prefs.name, stored?.rider)
       if (kind === 'solo') me.slot = prefs.color
     }
     function enter() {
       if (ticket !== startup || running) return
       wait = false
       running = true
+      mouseLook = false
+      done = !!w.ending
+      barTime = performance.now() + 2100
+      barIndex = 0
+      look.zoom = 4.68
       look.a = me.a
       look.pitch = 0.195
       look.aim = false
@@ -423,12 +486,18 @@ async function start(kind, key) {
       $('hud').hidden = false
       $('nickname').textContent = me.name
       $('notice').textContent = ''
+      $('duel').textContent = ''
+      $('track').classList.remove('found')
       close(false)
       sound('start')
       toast(
         mode === 'host'
           ? 'Room ' + code + '  ·  Share this code with your posse.'
-          : 'Click to look around  ·  E to interact  ·  M to pick a destination',
+          : w.ending
+            ? 'Welcome back to Dustwater  ·  M for the county map'
+            : w.proof.some(Boolean)
+              ? 'Welcome back  ·  Press J to review the case'
+              : 'Click to look  ·  E to interact  ·  J to choose your first lead',
         5100,
       )
       prev = performance.now()
@@ -442,6 +511,8 @@ async function start(kind, key) {
       dialog('waiting', kind === 'host' ? 'Opening room' : 'Joining posse', '<p>Connecting riders…</p>')
       net = connect({
         host: kind === 'host',
+        passport: visitor,
+        guests,
         code,
         name: prefs.name,
         w,
@@ -489,38 +560,39 @@ function hud() {
   const item = near(w, me),
     b = destination(w, me),
     range = Math.round(dist(me, b))
-  $('hp').style.width = me.hp + '%'
+  $('hp').style.width = Math.max(0, me.hp) + '%'
   $('energy').style.width = me.energy + '%'
   $('money').textContent = '$' + me.cash
   $('heat').textContent = me.heat ? 'WANTED  ★★' + (me.loot ? '' : '  ' + Math.ceil(me.heat) + 's') : ''
   $('ammo').textContent = me.reload ? 'Reload' : me.ammo + ' / ' + me.reserve
+  $('horse').textContent = me.mounted ? 'Get off' : dist(me, me.horse) < 2.65 ? 'Mount' : 'Whistle'
   $('tonic').textContent = me.tonic + ' tonic'
   $('prompt').innerHTML = item
-    ? '<kbd>E</kbd> &nbsp;' + item.label
+    ? '<kbd>E</kbd> &nbsp;' + escapeHud(item.label)
     : !me.ammo
       ? '<kbd>R</kbd> Reload'
       : ''
   $('room').textContent = mode === 'solo' ? '' : code + '  ·  ' + w.players.length + '/4'
   const a = delta(look.a, angle(me, b))
-  const tip = me.loot
-    ? 'Stash $125'
-    : w.players.some((q) => q.loot)
-      ? 'Escort the haul'
-      : w.heist
-        ? 'Cracking safe · ' + w.heist.left.toFixed(1) + 's'
-        : me.parcel && b === hide
-          ? 'Deliver mail'
-          : b === town[1]
-            ? 'Bank job'
-            : b === camp
-              ? 'Clear the camp'
-              : 'On the trail'
+  const tip = objective(w, me, b)
+  $('time').textContent = 'Day ' + dateNum(w.time) + '  ·  ' + clock(w)
+  $('track').textContent = w.ending
+    ? w.ending === 'public'
+      ? 'Deputy'
+      : 'Syndicate'
+    : w.battle === 2
+      ? 'Choose an ending  ·  J'
+      : ready(w)
+        ? 'Boot Hill  ·  J'
+        : 'The Last Deed  ·  ' + w.proof.filter(Boolean).length + '/3  ·  J'
+  $('track').classList.toggle('found', !!w.proof.find(Boolean))
+  $('sight').classList.toggle('impact', performance.now() < hitTime)
   $('trail').innerHTML =
     '<small>' +
-    tip +
+    escapeHud(tip) +
     '</small><br>' +
     (range > 3 && a < -0.56 ? '◀ ' : '') +
-    b.name +
+    escapeHud(b.name) +
     '  ·  ' +
     range +
     ' m' +
@@ -557,7 +629,14 @@ function loop(now) {
       nextStep = now + (me.mounted ? 260 : me.pace > 5 ? 280 : 421)
       sound('step', me.mounted ? 1.2 : 0.49)
     }
+    score(now)
     view.frame(w, me, look, dt)
+    if (me.down && modal) close(false)
+    if (w.ending && !done) {
+      done = true
+      book.finish()
+    }
+    book.update()
     if (now > refresh) {
       hud()
       refresh = now + 70
@@ -569,6 +648,8 @@ function loop(now) {
   }
   requestAnimationFrame(loop)
 }
+let lockStarted = 0,
+  mouseLook = false
 let drag = false,
   dragX = 0,
   dragY = 0
@@ -581,8 +662,9 @@ viewCanvas.onmousedown = (e) => {
     return
   }
   if (e.button !== 0) return
-  if (document.pointerLockElement) fire()
+  if (document.pointerLockElement || inDuel()) fire()
   else {
+    mouseLook = true
     drag = true
     dragX = e.clientX
     dragY = e.clientY
@@ -595,6 +677,8 @@ window.addEventListener('mouseup', (e) => {
 })
 window.addEventListener('mousemove', (e) => {
   if (!running || modal || (!document.pointerLockElement && !drag)) return
+  // A browser can send a synthetic move to the canvas center when it captures the cursor.
+  if (document.pointerLockElement && performance.now() - lockStarted < 80) return
   const k = prefs.sens * (look.aim ? 0.00155 : 0.003)
   const x = document.pointerLockElement ? e.movementX : e.clientX - dragX,
     y = document.pointerLockElement ? e.movementY : e.clientY - dragY
@@ -607,12 +691,34 @@ viewCanvas.onwheel = (e) => {
   look.zoom = clamp(look.zoom + Math.sign(e.deltaY) * 0.44, 2.7, 8.5)
 }
 function fire() {
+  if (inDuel()) {
+    doAction('draw')
+    return
+  }
   if (me.reload || me.shot > 0.05) return
   me.a = look.a
   doAction('fire', view.target())
   look.pitch = Math.max(-0.67, look.pitch - 0.014)
 }
+function inDuel() {
+  const d = w?.duel
+  return d && [d.a, d.b].includes(id) && ['wait', 'draw'].includes(d.status)
+}
 window.addEventListener('keydown', (e) => {
+  if (running && e.code === 'Space' && modal === 'meter') {
+    e.preventDefault()
+    if (!e.repeat) book.hit()
+    return
+  }
+  if (running && w?.duel?.status === 'offer' && e.code === 'KeyN') {
+    doAction('decline')
+    return
+  }
+  if (running && !e.repeat && ['KeyJ', 'KeyN'].includes(e.code) && (!modal || modal === 'journal')) {
+    if (modal) close()
+    else book.journal(e.code === 'KeyJ' ? 'case' : 'news')
+    return
+  }
   if (e.code === 'Escape' && !e.repeat) {
     if (modal) back()
     else if (running) pause()
@@ -628,12 +734,19 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault()
   keys.add(e.code)
   if (e.repeat) return
-  if (e.code === 'KeyE') interact()
-  if (e.code === 'KeyH') doAction('whistle')
+  if (e.code === 'KeyY') doAction('accept')
+  if (e.code === 'KeyN') doAction('decline')
+  if (e.code === 'KeyE') book.interact()
+  if (e.code === 'KeyH')
+    doAction(me.mounted ? 'dismount' : dist(me, me.horse) < 2.65 ? 'mount' : 'whistle')
   if (e.code === 'KeyQ') doAction('heal')
   if (e.code === 'KeyR') doAction('reload')
   if (e.code === 'KeyF') look.aim = !look.aim
-  if (e.code === 'Space' || e.code === 'Digit1') fire()
+  if (e.code === 'Space') {
+    if (inDuel()) doAction('draw')
+    else doAction('jump')
+  }
+  if (e.code === 'Digit1') fire()
   if (e.code === 'KeyP') pause()
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
@@ -646,6 +759,7 @@ window.addEventListener('pagehide', () => {
   net?.close()
 })
 document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement) lockStarted = performance.now()
   if (!document.pointerLockElement && running && !modal) {
     resetInput()
     if (mode === 'solo') pause()
@@ -664,4 +778,6 @@ $('solo').onclick = () => start('solo')
 $('settings').onclick = settings
 $('guide').onclick = guide
 $('posse').onclick = posse
+$('saves').onclick = saves
 home()
+if (/^#posse=[A-Z0-9]{6}$/.test(location.hash)) posse()

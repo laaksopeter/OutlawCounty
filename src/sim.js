@@ -1,77 +1,32 @@
-// Shared world coordinates. The host runs the same simulation as solo play.
-export const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-export const angle = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
-export const delta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
-export function rng(seed) {
-  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-}
-export const town = [
-  ['General Store', -1, 21, 0xa15136],
-  ['Bank', 1, 7, 0xd5af78],
-  ['Sheriff', -1, -7, 0x935640],
-  ['Saloon', 1, -7, 0x427778],
-  ['Stable', 1, 21, 0x86533a],
-  ['Gunsmith', -1, 7, 0x38605d],
-  ['Hotel', 1, -21, 0x9f4331],
-  ['Post Office', -1, -21, 0xb58850],
-].map(([name, s, z, color], i) => ({ name, s, x: s * 10.6, z, color, i }))
-export const hide = { x: 46, z: -83, name: 'Coyote Hollow' },
-  camp = { x: -67, z: 44, name: 'Red Bluff' },
-  hunt = { x: -48, z: -55, name: 'Pronghorn Flats' }
-export const limit = 119
-export function ground(x, z) {
-  const f = clamp(Math.max(Math.abs(x) - 18, Math.abs(z) - 32) / 32, 0, 1)
-  const raw =
-    f *
-      (1.55 * Math.sin(x * 0.084 + z * 0.051) +
-        0.87 * Math.sin(z * 0.148 - 0.34) +
-        0.64 * Math.cos(x * 0.193)) +
-    Math.max(0, Math.hypot(x, z) - 120) * 0.12
-  const flat = clamp(
-    (Math.min(Math.hypot(x - hide.x, z - hide.z), Math.hypot(x - camp.x, z - camp.z)) - 8) / 11,
-    0,
-    1,
-  )
-  return raw * flat
-}
-export const walls = []
-function wall(x, z, w, d) {
-  walls.push({ x, z, w: w / 2, d: d / 2 })
-}
-for (const { s, z } of town) {
-  wall(14 * s, z, 0.36, 11.6)
-  for (const k of [-1, 1]) {
-    wall(10.75 * s, z + 5.6 * k, 6.6, 0.32)
-    wall(7.5 * s, z + 3.55 * k, 0.32, 4.2)
-  }
-  wall(12.6 * s, z, 0.96, 7.2)
-}
-export const props = [
-  [-4.55, 14, 1.45, 3.1],
-  [4.65, -15, 1.25, 3.2],
-  [-4.7, -25, 1, 2.5],
-]
-for (const a of props) wall(...a)
-for (const { s, z } of town) for (const k of [-1, 1]) wall(s * 5.1, z + k * 3.7, 0.16, 3.3)
-export function blocked(x, z, r = 0.34) {
-  return walls.some((o) => Math.abs(o.x - x) < o.w + r && Math.abs(o.z - z) < o.d + r)
-}
-export function clear(a, b, r = 0) {
-  const n = Math.ceil(dist(a, b) / 0.24)
-  for (let i = 1; i < n; i++)
-    if (blocked(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, r)) return false
-  return true
-}
-export function move(p, dx, dz, r = 0.34) {
-  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.27))
-  for (let i = 0; i < n; i++) {
-    const x = clamp(p.x + dx / n, -limit, limit),
-      z = clamp(p.z + dz / n, -limit, limit)
-    if (!blocked(x, p.z, r)) p.x = x
-    if (!blocked(p.x, z, r)) p.z = z
-  }
-}
+import {
+  county,
+  countyNear,
+  countyAction,
+  countyTick,
+  trailId,
+  evidence,
+  headline,
+  train,
+  bountyPay,
+} from './county.js'
+import { walkTo } from './nav.js'
+import {
+  clamp,
+  dist,
+  angle,
+  gate,
+  town,
+  hide,
+  camp,
+  hunt,
+  blocked,
+  move,
+  clear,
+  limit,
+  places,
+  trackZ,
+} from './geo.js'
+export * from './geo.js'
 export function player(id, name, saved = {}) {
   const p = {
     id,
@@ -95,7 +50,19 @@ export function player(id, name, saved = {}) {
     pace: 0,
     shot: 0,
     reload: 0,
-    trail: 1,
+    trail: 15,
+    escorts: 0,
+    renown: 0,
+    trains: 0,
+    duels: 0,
+    drives: 0,
+    ore: 0,
+    parcel: false,
+    air: 0,
+    hand: null,
+    down: 0,
+    delivery: 0,
+    kills: 0,
     wins: 0,
     contracts: 0,
     rifle: false,
@@ -103,6 +70,16 @@ export function player(id, name, saved = {}) {
     aim: false,
   }
   for (const k of [
+    'escorts',
+    'renown',
+    'duels',
+    'drives',
+    'ore',
+    'trains',
+    'parcel',
+    'delivery',
+    'kills',
+    'hand',
     'hp',
     'cash',
     'ammo',
@@ -128,6 +105,23 @@ export function player(id, name, saved = {}) {
     p.hp = 100
     p.cash = Math.max(0, p.cash - 15)
   }
+  // New scenery or a save taken mid-jump may leave a returning rider inside a solid prop.
+  const radius = p.mounted ? 0.49 : 0.34
+  if (blocked(p.x, p.z, radius)) {
+    let point
+    for (let ring = 0.5; ring <= 12 && !point; ring += 0.5)
+      for (let j = 0; j < 24; j++) {
+        const x = p.x + ring * Math.sin((j * Math.PI) / 12),
+          z = p.z + ring * Math.cos((j * Math.PI) / 12)
+        if (Math.abs(x) < limit && Math.abs(z) < limit && !blocked(x, z, radius)) {
+          point = { x, z }
+          break
+        }
+      }
+    Object.assign(p, point || { x: 0, z: 24 })
+  }
+  if (p.mounted) p.horse = { x: p.x, z: p.z, a: p.a }
+  else if (blocked(p.horse.x, p.horse.z, 0.6)) p.horse = { x: 2, z: 23, a: 0 }
   return p
 }
 export function addPlayer(w, id, name, saved) {
@@ -143,7 +137,16 @@ export function addPlayer(w, id, name, saved) {
   return p
 }
 export function world() {
-  const w = { time: 0, players: [], actors: [], safe: 0, heist: null, bounty: 0, bandits: false }
+  const w = {
+    ...county(),
+    time: 0,
+    players: [],
+    actors: [],
+    safe: 0,
+    heist: null,
+    bounty: 0,
+    bandits: false,
+  }
   function actor(type, x, z, a = 0) {
     w.actors.push({
       type,
@@ -173,18 +176,39 @@ export function world() {
       (i < 5 ? hunt.z : i < 9 ? 26 : 7) + Math.cos(i * 1.86) * 11,
       i,
     )
+  for (let i = 0; i < 4; i++) {
+    actor('raider', [69, 100, 99, 74][i], [-43, -25, -46, -18][i], i)
+    Object.assign(w.actors.at(-1), { down: 1, boss: i === 0 })
+  }
+  for (let i = 0; i < 5; i++) {
+    actor('robber', 0, 46, i)
+    w.actors.at(-1).down = 1
+  }
   return w
 }
 export function destination(w, p) {
   if (w.players.some((q) => q.loot)) return hide
   if (w.heist) return town[1]
-  if (w.bandits && p.trail === 2)
+  const id = trailId(w, p)
+  if (w.battle !== 2 && w.bandits && id === 2)
     return w.actors.some((n) => n.type === 'bandit' && !n.down) ? camp : town[2]
-  return p.trail === 8 ? hunt : p.trail === 9 ? camp : p.trail === 10 ? hide : town[p.trail] || town[1]
+  if (id === 11 && w.cattle.length && w.cattle.some((n) => !n.home)) {
+    if (w.cattle.some((n) => n.lead === p.id)) return gate
+    const steer = w.cattle.filter((n) => !n.home && !n.lead).sort((a, b) => dist(p, a) - dist(p, b))[0]
+    if (steer) return { ...steer, name: 'Stray steer' }
+  }
+  if (id === 13 && w.coach) return w.coach
+  if (id === 13 && train(w).stopped) return { ...train(w), name: 'Green mail car', mail: true }
+  return places[id] || town[1]
 }
 export function near(w, p) {
+  if (p.down) return { label: 'Wait for help', act: 'down' }
+  const q = w.players.find((q) => q.down && q !== p && dist(p, q) < 3)
+  if (q) return { label: 'Revive ' + q.name, act: 'revive', who: q.id }
   if (p.loot && dist(p, hide) < 5) return { label: 'Stash the haul', act: 'stash' }
   if (w.heist?.id === p.id) return { label: 'Abandon robbery', act: 'cancel' }
+  const site = countyNear(w, p)
+  if (site) return site
   if (p.mounted) return { label: 'Dismount', act: 'ride' }
   const b = town.find((b) => dist(b, p) < 2.95)
   if (b) return { label: b.name, act: 'shop', shop: b.i }
@@ -220,6 +244,8 @@ export const goods = [
   [['parcel', 'Take a delivery', 0]],
 ]
 export const tips = [
+  'Rook’s buried something up on Boot Hill. Find the three clues first.',
+  'The station offers two jobs. Guard the coach for honest pay, or rob the train.',
   'The safe takes four seconds. Keep your nerve.',
   'Take pelts to the general store. Twelve dollars apiece.',
   'Whistle outside. Your horse knows the way.',
@@ -232,10 +258,26 @@ export function action(w, p, key, id, emit) {
   const sound = (s) => emit({ s, x: p.x, z: p.z })
   const all = (msg) => say(msg, '*')
   if (!p || p.hp <= 0) return
-  if (key === 'trail') {
-    if (Number.isInteger(id) && id >= 0 && id <= 10) p.trail = id
+  if (countyAction(w, p, key, id, emit)) return
+  if (key === 'dismount' && p.mounted) {
+    p.mounted = false
+    p.horse = { x: p.x, z: p.z, a: p.a }
+    move(p, -1.35 * Math.cos(p.a), -1.35 * Math.sin(p.a))
     return
   }
+  if (key === 'trail') {
+    if (Number.isInteger(id) && id >= 0 && id <= 15) p.trail = id
+    return
+  }
+  if (key === 'mount' && !p.mounted && dist(p, p.horse) < 2.65 && clear(p, p.horse, 0.25)) {
+    p.mounted = true
+    p.x = p.horse.x
+    p.z = p.horse.z
+    p.a = p.horse.a
+    sound('step')
+    return
+  }
+  if (key === 'mount') key = 'whistle'
   if (key === 'whistle') {
     if (p.mounted) return
     if (Math.abs(p.x) > 6.55 && Math.abs(p.x) < 15 && Math.abs(p.z) < 28)
@@ -252,13 +294,21 @@ export function action(w, p, key, id, emit) {
       ) {
         p.horse = { x, z, a: p.a }
         sound('whistle')
-        return say('Your horse is here. Press E to ride.')
+        return say('Your horse is here. Press H to ride.')
       }
     }
     return
   }
   if (key === 'use') {
     const it = near(w, p)
+    if (it?.act === 'revive') {
+      const q = w.players.find((q) => q.id === it.who)
+      q.hp = 62
+      q.down = 0
+      all(p.name + ' got ' + q.name + ' back in the fight.')
+      sound('win')
+      return
+    }
     if (it?.act === 'ride') {
       p.mounted = !p.mounted
       if (!p.mounted) {
@@ -276,8 +326,15 @@ export function action(w, p, key, id, emit) {
       p.loot = 0
       p.heat = 0
       p.wins++
+      p.renown -= 2
+      headline(
+        w,
+        'Bank cleaned out',
+        p.name + ' escaped with $' + payout + '. A forged deed was tucked under the banknotes.',
+      )
+      evidence(w, 0, p, 'Dustwater Bank', emit)
       p.cash += payout
-      p.trail = 3
+      p.trail = 15
       for (const q of w.players)
         if (q !== p) {
           q.cash += 45
@@ -296,7 +353,17 @@ export function action(w, p, key, id, emit) {
       w.heist = null
       all('Robbery abandoned.')
     }
-    if (it?.act === 'talk') say(tips[Math.floor(w.time) % tips.length])
+    if (it?.act === 'talk') {
+      if (w.ending === 'public')
+        say('My kids still have water because of you, Deputy. Bell has extra pay for your posse.')
+      else if (w.ending === 'private')
+        say('Two cents for a cup of water. The syndicate must have paid you well.')
+      else if (w.battle === 2)
+        say('Please take the deed to Bell. We can’t afford to buy our water back.')
+      else if (w.proof.every(Boolean))
+        say('The grave with the lantern. That’s the one the railroad men came to see.')
+      else say(tips[Math.floor(w.time) % tips.length])
+    }
     return
   }
   if (key === 'heal') {
@@ -319,15 +386,27 @@ export function action(w, p, key, id, emit) {
     if (!p.ammo) return action(w, p, 'reload', null, emit)
     p.shot = 0.39
     p.ammo--
-    sound('gun')
     const n = w.actors[id]
+    emit({
+      s: 'gun',
+      x: p.x,
+      z: p.z,
+      gun: p.id,
+      actor: n && !n.down && n.type !== 'local' && clear(p, n) ? id : -1,
+      a: p.a,
+    })
     if (!n || n.down || n.type === 'local' || dist(p, n) > 78 || !clear(p, n)) return
-    if (n.type === 'law') p.heat = Math.max(p.heat, 42)
+    if (n.type === 'law') {
+      p.heat = Math.max(p.heat, 42)
+      p.renown--
+    }
+    n.hit = 0.19
     n.hp -= p.rifle ? 2 : 1
     if (n.hp > 0) {
-      say('Hit!')
+      if (n.boss) say('Silas Rook · ' + n.hp + ' hits left')
       return
     }
+    if (n.type === 'raider' || n.type === 'robber' || n.type === 'bandit') p.kills++
     n.down = n.type === 'law' ? 24 : n.type === 'deer' ? 60 : 120
     if (n.type === 'deer') {
       p.pelts++
@@ -338,7 +417,7 @@ export function action(w, p, key, id, emit) {
       if (w.actors.every((o) => o.type !== 'bandit' || o.down)) {
         w.bandits = true
         for (const q of w.players) q.trail = 2
-        all('Red Bluff is clear. Collect $60 at the sheriff’s office.')
+        all('Red Bluff is clear. Collect $' + bountyPay(w) + ' at the sheriff’s office.')
       } else say('Bandit down  ·  +$8')
     }
     return
@@ -350,9 +429,10 @@ export function action(w, p, key, id, emit) {
   const price = item[2]
   if (p.cash < price) return say('You need $' + (price - p.cash) + ' more.')
   if (key === 'rob') {
+    if (w.coach) return say('Finish the escort before robbing the bank.')
     if (w.safe > 0) return say('Vault refills in ' + Math.ceil(w.safe) + ' seconds.')
     if (w.heist || w.players.some((q) => q.loot)) return say('A robbery is already in progress.')
-    w.heist = { id: p.id, left: 4 }
+    w.heist = { id: p.id, left: 4, bonus: id === 3 ? 25 : 0 }
     p.heat = 60
     all(p.name + ' is cracking the safe! Stay inside the bank.')
     sound('alarm')
@@ -363,14 +443,21 @@ export function action(w, p, key, id, emit) {
     if (w.bounty > 0) return say('New contract in ' + Math.ceil(w.bounty) + ' seconds.')
     if (w.bandits && !w.actors.some((n) => n.type === 'bandit' && !n.down)) {
       for (const q of w.players) {
-        q.cash += 60
+        q.cash += bountyPay(w)
         q.contracts++
-        q.trail = 5
+        q.renown += 2
+        q.trail = 15
       }
+      headline(
+        w,
+        'Red Bluff gang scattered',
+        p.name + ' collected the bounty. Bell turned over a forged signature from the gang’s papers.',
+      )
+      evidence(w, 0, p, 'Sheriff Bell', emit)
       w.bounty = 45
       w.bandits = false
       sound('win')
-      all('Bounty paid  ·  $60 each')
+      all('Bounty paid  ·  $' + bountyPay(w) + ' each')
     } else {
       w.bandits = true
       p.trail = 2
@@ -423,10 +510,18 @@ export function drive(w, p, input, dt) {
     x /= n
     z /= n
   }
-  const run = sprint && p.energy > 1 && !aim && n > 0.1
+  if (p.down) return
+  if (p.energy <= 1) p.wind = true
+  if (p.energy > 22) p.wind = false
+  const run = sprint && !p.wind && !aim && n > 0.1
+  p.air = Math.max(0, (p.air || 0) - dt)
+  p.rise =
+    Math.sin(Math.PI * clamp(p.air / (p.mounted ? 0.96 : 0.72), 0, 1)) * (p.mounted ? 1.95 : 1.57)
   p.energy = clamp(p.energy + dt * (run ? (p.mounted ? -5 : -11) : 9), 0, 100)
   const speed = p.mounted ? (run ? (p.saddle ? 17 : 14) : 7.4) : aim ? 2.5 : run ? 7 : 4
   p.pace = n > 0.1 ? speed : 0
+  const ox = p.x,
+    oz = p.z
   p.aim = !!aim
   if (aim || n > 0.1) p.a = aim ? a : a + Math.atan2(x, z)
   const dx = (z * Math.sin(a) + x * Math.cos(a)) * speed * dt,
@@ -438,8 +533,20 @@ export function drive(w, p, input, dt) {
     Math.abs(p.x + dx) > Math.abs(p.x) &&
     Math.abs(p.z) < 28
   )
-    move(p, 0, dz, 0.49)
-  else move(p, dx, dz, p.mounted ? 0.49 : 0.34)
+    move(p, 0, dz, 0.49, p.rise)
+  else move(p, dx, dz, p.mounted ? 0.49 : 0.34, p.rise)
+  const rad = p.mounted ? 0.49 : 0.34
+  if (!blocked(p.x, p.z, rad)) {
+    p.lastX = p.x
+    p.lastZ = p.z
+  } else if (!p.air && p.lastX != null) {
+    p.x = p.lastX
+    p.z = p.lastZ
+  }
+  const car = train(w)
+  if (Math.abs(p.z - trackZ) < 2.16 && p.x > car.x - 15.5 && p.x < car.x + 15.5)
+    p.z = trackZ + Math.sign(oz - trackZ || 1) * 2.17
+  if (Math.hypot(p.x - ox, p.z - oz) < 0.0001) p.pace = 0
   if (p.mounted) p.horse = { x: p.x, z: p.z, a: p.a }
 }
 function revive(n) {
@@ -451,10 +558,14 @@ function revive(n) {
 }
 export function tick(w, inputs, dt, emit) {
   w.time += dt
+  countyTick(w, dt, emit)
   w.safe = Math.max(0, w.safe - dt)
   if (w.bounty > 0) {
     w.bounty = Math.max(0, w.bounty - dt)
-    if (!w.bounty) w.actors.filter((n) => n.type === 'bandit').forEach(revive)
+    if (!w.bounty) {
+      w.actors.filter((n) => n.type === 'bandit').forEach(revive)
+      w.raid = 0
+    }
   }
   for (const p of w.players) {
     drive(w, p, inputs[p.id], dt)
@@ -470,6 +581,8 @@ export function tick(w, inputs, dt, emit) {
     if (p.heat && !p.loot) p.heat = Math.max(0, p.heat - dt)
     if (p.parcel && dist(p, hide) < 5) {
       p.cash += 20
+      p.delivery++
+      p.renown++
       p.parcel = false
       p.trail = 7
       emit({ msg: 'Mail delivered  ·  +$20', to: p.id, s: 'win' })
@@ -478,21 +591,22 @@ export function tick(w, inputs, dt, emit) {
   const h = w.heist
   if (h) {
     const p = w.players.find((o) => o.id === h.id)
-    if (!p || dist(town[1], p) > 3) {
+    if (!p || p.down || dist(town[1], p) > 3) {
       w.heist = null
       emit({ msg: 'Robbery interrupted. Stay inside next time.', to: '*' })
     } else if ((h.left -= dt) <= 0) {
-      p.loot = 125
+      p.loot = 125 + (h.bonus || 0)
       p.heat = 60
       w.heist = null
       w.safe = 95
       emit({ msg: 'Ride to Coyote Hollow. Stash the cash at the campfire!', to: '*', s: 'alarm' })
     }
   }
-  for (const n of w.actors) {
+  for (const [idx, n] of w.actors.entries()) {
+    n.hit = Math.max(0, (n.hit || 0) - dt)
     n.shot = Math.max(0, n.shot - dt)
     if (n.down) {
-      if (n.type !== 'bandit' && (n.down -= dt) <= 0) revive(n)
+      if (!['bandit', 'raider', 'robber'].includes(n.type) && (n.down -= dt) <= 0) revive(n)
       continue
     }
     const home = { x: n.x0, z: n.z0 }
@@ -507,6 +621,7 @@ export function tick(w, inputs, dt, emit) {
       continue
     }
     for (const p of w.players) {
+      if (p.down) continue
       if (n.type === 'law' && !p.heat) continue
       let gap = dist(n, p)
       if (gap < d) {
@@ -525,40 +640,43 @@ export function tick(w, inputs, dt, emit) {
         pace = 0.7
         n.a += dt * 0.4
       }
-    } else if (target && (n.type === 'law' || d < 26)) {
+    } else if (target && (n.type === 'law' || (n.type === 'raider' && d < 44) || d < 26)) {
       n.a = angle(n, target)
-      if (d > 8 || !clear(n, target)) pace = n.type === 'law' ? 6.1 : 2.5
+      if (d > (n.boss ? 13 : 8) || !clear(n, target))
+        pace = n.type === 'law' ? 6.1 : n.boss ? 3.55 : 2.5
       else pace = 0
       n.cd -= dt
       if (d < 24 && n.cd < 0 && clear(n, target)) {
-        n.cd = 2.7 + Math.random()
+        n.cd = (n.boss ? 1.85 : 2.7) + Math.random()
         n.shot = 0.35
         const hit = Math.random() < (target.pace > 5 ? 0.38 : 0.73)
-        emit({ s: 'gun', x: n.x, z: n.z, hit: hit ? target.id : null })
-        if (hit) target.hp -= n.type === 'law' ? 10 : 13
+        emit({ s: 'gun', x: n.x, z: n.z, actor: idx, victim: target.id, hit: hit ? target.id : null })
+        if (hit) target.hp -= n.type === 'law' ? 10 : n.boss ? 17 : 13
       }
     } else if (dist(n, home) > 1.8) {
       n.a = angle(n, home)
       pace = 2.4
     }
     n.pace = pace
+    const chase = target && (n.type === 'law' || d < (n.type === 'raider' ? 44 : 26))
+    n.aim = !!chase && d < 24
     if (pace) {
-      let x = Math.sin(n.a) * pace * dt,
-        z = -Math.cos(n.a) * pace * dt
-      if (blocked(n.x + x, n.z + z, 0.33)) {
-        if (Math.abs(n.x) < 7) {
-          x = -Math.sign(n.x) * dt * pace
-          z = 0
-        } else {
-          x = 0
-          z = Math.sign(Math.round((n.z - 7) / 14) * 14 + 7 - n.z) * pace * dt
-        }
-      }
-      move(n, x, z, 0.3)
+      if (n.type === 'deer') move(n, Math.sin(n.a) * pace * dt, -Math.cos(n.a) * pace * dt, 0.3)
+      else walkTo(n, chase ? target : home, pace, dt, w.time)
     }
   }
+  const survivor = w.players.some((q) => q.hp > 0)
   for (const p of w.players)
     if (p.hp <= 0) {
+      if (!p.down && survivor) {
+        p.down = 18
+        p.mounted = false
+        p.pace = 0
+        if (w.heist?.id === p.id) w.heist = null
+        emit({ to: '*', msg: p.name + ' is down! Get close and press E to help.' })
+      }
+      if (p.down && (p.down = Math.max(0, p.down - dt)) > 0 && survivor) continue
+      p.down = 0
       const lost = Math.min(p.cash, 15)
       if (w.heist?.id === p.id) w.heist = null
       Object.assign(p, {

@@ -577,3 +577,298 @@ p {
     top: 26%;
   }
 }
+#chapter {
+  text-transform: uppercase;
+  letter-spacing: 0.21em;
+  color: #ffdf9c;
+  font-size: clamp(14px, 2.21vh, 24px);
+  margin-top: -1.7vh;
+  text-shadow: 0 2px 5px #130b1b;
+}
+#menu {
+  width: 90%;
+}
+#menu > .row button {
+  letter-spacing: 0.015em;
+}
+#time,
+#track,
+#duel {
+  position: absolute;
+  white-space: nowrap;
+  letter-spacing: 0.05em;
+  text-shadow:
+    1px 1px 3px #0d0c18,
+    0 1px 3px #17090b;
+  color: #ffe4a4;
+}
+#time {
+  top: 2.9%;
+  right: calc(2% + 7.8em);
+  line-height: 2.2em;
+}
+#track {
+  top: calc(3% + 4.9em);
+  left: 2%;
+  background: linear-gradient(90deg, #1e1518e6, transparent);
+  padding: 5px 3em 5px 10px;
+  border-left: 2px solid #d69846;
+  font-size: 0.91em;
+}
+#track.found {
+  color: #fff3cb;
+}
+#duel:not(:empty) {
+  left: 50%;
+  top: 31%;
+  transform: translateX(-50%);
+  font:
+    1.41em Rye,
+    Georgia,
+    serif;
+  padding: 0.66em 1.4em;
+  background: #190f16e8;
+  border-block: 2px solid var(--edge);
+}
+#duel.draw {
+  color: #2d1713;
+  background: #ffd274;
+  text-shadow: none;
+  font-size: 1.9em;
+}
+#sight.impact::after {
+  content: '×';
+  font-size: 30px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffede1;
+}
+#panel nav,
+.row.mapactions {
+  display: flex;
+  gap: 6px;
+  margin: 15px 0;
+}
+#panel nav button {
+  flex: 1;
+  font-size: 0.95rem;
+  padding: 0.45em 0.35em;
+}
+#panel h3 {
+  font:
+    1.34rem Rye,
+    Georgia,
+    serif;
+  text-align: center;
+  color: var(--gold);
+  margin: 16px 0 10px;
+}
+#panel .chapter p {
+  text-align: center;
+  max-width: 660px;
+  margin: 0 auto 18px;
+  font-size: 0.95rem;
+}
+#panel .stamp,
+.stamp {
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-size: 0.86rem;
+  color: #efbf74;
+  margin: 10px 0 15px;
+}
+.evidence {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.clue {
+  background: linear-gradient(160deg, #ffebbc, #dbab70);
+  border: 1px solid #8a5739;
+  box-shadow: inset 0 0 0 3px #d8a970;
+  display: flex;
+  flex-direction: column;
+  color: #492620;
+  padding: 16px 14px;
+  gap: 7px;
+}
+.clue.found {
+  background: linear-gradient(155deg, #c9cca5, #acac7e);
+}
+#panel .clue small {
+  color: #72452d;
+  font: 700 0.85rem Trail;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.clue h4,
+.gazette h4 {
+  font:
+    1.09rem Rye,
+    Georgia,
+    serif;
+  margin: 0;
+}
+.clue p {
+  flex: 1;
+  color: #391f20;
+  font-size: 0.87rem;
+  margin: 4px 0 10px;
+}
+#panel .clue button {
+  font-size: 0.92rem;
+  padding: 7px;
+  letter-spacing: 0;
+}
+.full {
+  width: 100%;
+  margin-top: 15px;
+}
+.ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 22px;
+  margin-bottom: 20px;
+}
+.ledger div,
+.riderline,
+.results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #bc895242;
+  padding: 8px 2px;
+  gap: 8px;
+}
+.riderline:last-of-type,
+.results,
+.riderline {
+  margin-bottom: 15px;
+}
+.ending p {
+  text-align: center;
+}
+.gazette {
+  padding: 18px 24px;
+  background: #ebcd96;
+  color: #321f1c;
+}
+.gazette header {
+  text-align: center;
+  font:
+    clamp(1.4rem, 3.4vw, 2.8rem) Rye,
+    Georgia;
+}
+.gazette .date {
+  margin-top: 10px;
+  padding: 4px 0;
+  border-block: 3px double #55372c;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.8rem;
+}
+#panel .gazette p,
+#panel .gazette small {
+  color: #4a2a1b;
+  font-size: 0.91rem;
+  margin: 3px 0 0;
+}
+#panel .gazette small {
+  font-style: italic;
+  font-size: 0.77rem;
+}
+.gazette article {
+  padding: 13px 0 10px;
+  border-bottom: 1px solid #a67a4f;
+}
+.dial {
+  margin: 30px 10px;
+  position: relative;
+  height: 38px;
+  border: 2px solid #c08846;
+  background: repeating-linear-gradient(90deg, #0006 0 2px, #542a1b 2px 14px);
+}
+#band {
+  position: absolute;
+  height: 100%;
+  background: linear-gradient(#f2b43f, #d47b25);
+  box-shadow: 0 0 10px #ff9d4c;
+}
+#needle {
+  position: absolute;
+  top: -10px;
+  height: 55px;
+  width: 5px;
+  background: #fff2bb;
+  box-shadow: 0 0 5px #29140b;
+}
+#score {
+  align-self: center;
+}
+.felt {
+  background: radial-gradient(ellipse, #28614b, #112c26);
+  border: 3px double var(--gold);
+  padding: 14px;
+  text-align: center;
+  letter-spacing: 0.07em;
+}
+.hand {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  margin: 8px 0 14px;
+}
+.hand > div {
+  background: #ffedc5;
+  color: #27191a;
+  box-shadow: 0 3px 4px #0005;
+  border-radius: 5px;
+  font:
+    bold 1.43rem/1 Georgia,
+    serif;
+  padding: 8px;
+  min-width: 0;
+  width: 58px;
+}
+.hand .redcard {
+  color: #a32721;
+}
+.hand .backs {
+  background: repeating-linear-gradient(45deg, #933629 0 4px, #72221d 4px 8px);
+  border: 2px solid #ffe8ac;
+  color: white;
+  line-height: 1.85;
+}
+@media (max-width: 950px) {
+  #time {
+    top: calc(3% + 5.25em);
+    right: 2%;
+  }
+  #shortcuts {
+    font-size: 0.85em;
+  }
+  #panel .clue {
+    padding: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .evidence,
+  .ledger {
+    grid-template-columns: 1fr;
+  }
+  #panel nav {
+    flex-wrap: wrap;
+  }
+  #duel {
+    max-width: 94%;
+    white-space: normal;
+  }
+  #time {
+    display: none;
+  }
+}

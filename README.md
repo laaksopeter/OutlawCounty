@@ -1,49 +1,63 @@
-# Outlaw County
+# Outlaw County · The Last Deed
 
-[Ride into Dustwater](https://laaksopeter.github.io/OutlawCounty/) · First playable build · Desktop · 1–4 riders
+[Play on GitHub Pages](https://laaksopeter.github.io/OutlawCounty/) · 1–4 players · Desktop keyboard and mouse · WebGL 2
 
-Outlaw County is a third-person Western sandbox built with Three.js. Ride from town into the desert, make an honest dollar, or take the bank's money and try to outrun the law.
+Silas Rook is buying up Dustwater’s only spring with forged deeds. Ride out alone or bring a posse. The three leads can be tackled in any order, even by different people. Find the truth, survive Boot Hill and decide who gets the water. The county stays open for free play after the ending.
 
-## Your first ride
+## Start a ride
 
-- Choose **Settings** to enter a name, choose a shirt and set graphics quality. Choose **Ride solo** to start. Click the street to capture your mouse.
-- For a bank job, head down Main Street to the bank on the right. Dismount, enter through the middle of the porch, and press **E** near the counter. Crack the vault and stay inside for four seconds. Get back on Main Street, whistle, mount up and gallop north past the last buildings. Follow the gold diamond east to Coyote Hollow. Press **E** near the campfire to collect $125. Each other rider gets $45.
-- For a bounty, visit the sheriff's office. Take down the three bandits at Red Bluff and return for $60 per rider.
-- For quick cash, take a delivery at the post office or hunt deer in Pronghorn Flats. The general store buys pelts for $12. The gunsmith sells a stronger revolver and the stable sells a racing saddle.
+Choose **Settings** to name your rider, adjust aim assist, turn down music, or switch to Low graphics. Choose **Ride solo** or **Play with friends**. Press **J** to pick your first lead. The gold diamond and top-center compass point toward the destination. In town, dismount and walk through the center of the porch to reach a shop counter.
+
+| Evidence | One route | Another route |
+| --- | --- | --- |
+| Forged signature | Accept Sheriff Bell’s bounty, clear Red Bluff and return for payment. | Crack the bank vault, hold for four seconds and stash the loot at the Coyote Hollow campfire. |
+| Survey | Ride close to each of June’s three strays and lead them to the south gate at Juniper Ranch. Return for pay. | Strike two of three marks at Silver Cut. Sell your nuggets at the general store when the price is right. |
+| Manifest | Guard the blue mail coach from South Station to Pronghorn Flats. Keep within 28 m and repair it during ambushes. | Call the train from the station telegraph, approach the green car while it is stopped and lift the dispatch. |
+
+The ending is permanent for the **whole county**. Agree on a route with your posse before anyone signs. A public deed rewards deputies with higher bounties. A private sale pays more up front and increases the value of stolen dispatches.
+
+## Off the main trail
+
+- Hunt deer, trade pelts, deliver mail and read about your exploits in the Dustwater Gazette.
+- Play $5 blackjack or test your draw against Dutch at the saloon. Challenge another rider from the Posse tab of the journal. All currency is fictional.
+- Upgrade to a heavy revolver or racing saddle. Buy Juniper Ranch, build the barn and raise a windmill. The ranch earns up to $100 between collections while the county is running.
+- Check **Journal → Saddlebags** for reputation, supplies, equipment, earnings and activity tallies.
 
 ## Controls
 
 | Action | Input |
 | --- | --- |
-| Move and sprint or gallop | WASD and Shift |
-| Look and zoom | Mouse or arrow keys, scroll wheel |
-| Interact, mount, dismount or stash | E |
-| Call your horse outdoors | H |
+| Move, run or gallop | WASD, hold Shift |
+| Look and zoom | Click the game to capture the mouse, or use the arrow keys. Scroll to zoom. |
+| Interact, mount, stash, repair or revive | E |
+| Call, mount or dismount your horse | H |
+| Jump, time a strike or draw in a duel | Space |
 | Aim | Hold right mouse or toggle F |
-| Fire | Left mouse with cursor captured, or Space |
-| Reload and use tonic | R and Q |
-| Map and waypoints | M |
+| Fire | Left mouse with cursor captured, or 1 |
+| Reload or use a tonic | R or Q |
+| Journal, Gazette or map | J, N or M |
+| Accept or decline a duel | Y or N |
 | Menu | P or Escape |
 
-## Riding together
+## Riding together and saving
 
-Choose **Play with friends** and **Host a ride**. Share the six-character code privately. Up to three friends can enter the code and choose **Join ride**. Posse colors follow join order. The host browser runs the simulation. Keep that tab active. Opening a menu in multiplayer leaves the game running. Friendly fire is disabled.
+Choose **Play with friends → Host a ride** and share the six-character room code privately. You can also copy an invite link from **J → Posse**. Up to three guests can join. Each player needs a separate browser profile. Friendly fire is off. Get close to a fallen teammate and press **E** within 18 seconds to lift them back up.
 
-This prototype uses PeerJS public signaling and WebRTC, including its default network traversal services. Connecting peers may learn one another's network addresses. Only share codes with friends. Some networks block these connections. Closing the host ends the session. There are no accounts, cloud saves, dedicated servers, host migration or protection against cheating.
+The host runs the world. Keep that tab open and active. Solo pauses in menus. In multiplayer the world keeps moving. Rooms use PeerJS public signaling and WebRTC. Peers may learn each other’s network addresses. Play with people you trust. Some networks block connections. There is no dedicated server, host migration or anti-cheat.
 
-## Saves and scope
+The three save slots live in the host’s browser. Returning guests need the same browser profile and the same host county to recover their rider. The host keeps the 24 most recent guest records per county. Changing computers, using a private window or clearing site data can lose progress. A first-build save is read into County 1 and kept as a separate backup. Use **Saves** on the title screen to select a different county or explicitly restart the selected slot.
 
-Solo and the host use the same browser-local character save. Cash, equipment, supplies, position and completed job counts persist. Quitting while wanted costs up to $15 and forfeits unstashed money. Guest progress, town activity, timers and active jobs reset when the room closes. The county is one hand-built town and a surrounding region with a map boundary. The opening illustration is concept artwork. Gameplay uses original procedural 3D geometry, pixel textures and real-time lighting.
+Progress saves automatically during play and on exit. Falling without rescue or leaving while wanted costs up to $15 and forfeits unstashed money. Story discoveries, equipment, ranch, cattle, coach, job cooldowns and the showdown persist. Duels and the live robbery countdown end when a room closes.
 
 ## Development
 
-Use a current Node.js installation with npm. From the repository root run `npm ci`, `npm test`, then `npm run build`. Serve the root with `python3 -m http.server 8000` and open [localhost](http://localhost:8000/). The game requires WebGL 2. Choose Low in Settings to reduce graphics load.
+Run `npm ci`, `npm test` and `npm run build`. Serve the root using `python3 -m http.server 8000` and open [localhost](http://localhost:8000/).
 
-GitHub Pages serves the root of `main`. Commit the regenerated `docs/game.js`, `docs/game.css` and `docs/NOTICE.txt` with source changes. The title artwork lives in `docs/dustwater.webp`. No build step runs on the production server.
+GitHub Pages serves the root of `main`. Commit generated `docs/game.js`, `docs/game.css` and `docs/NOTICE.txt` with source changes. The title illustration is `docs/dustwater.webp`. Gameplay uses real-time Three.js geometry, pixel textures and lighting in one bounded, hand-built county.
 
-- `src/sim.js` contains movement, collision, AI, interactions, jobs and the economy.
-- `src/art.js`, `src/world.js`, `src/models.js` and `src/view.js` build and render the county.
-- `src/posse.js` handles rooms and replication. The optional `?localtest` query on localhost uses a development PeerServer listening on port 9131 at `/peer`.
-- `src/game.js` controls input, UI, sound and browser saves.
-- `test/sim.test.js` exercises the simulation. See [third-party notices](docs/NOTICE.txt) for bundled dependencies and fonts.
-
+- `src/sim.js`, `src/geo.js` and `src/nav.js` handle movement, line of sight, collisions, combat and navigation.
+- `src/county.js` and `src/coach.js` handle jobs, story, rewards and saved world state.
+- `src/art.js`, `src/world.js`, `src/frontier.js`, `src/models.js` and `src/view.js` build and render Dustwater, its inhabitants and the map.
+- `src/posse.js` handles rooms and replication. On localhost, `?localtest` points at a development PeerServer on port 9131 at `/peer`.
+- `src/game.js`, `src/menus.js` and `src/style.css` handle input, menus, audio and local saves.
+- [Simulation tests](test/) cover both endings, job interactions, rescue, movement and persistence. See [third-party notices](docs/NOTICE.txt) for bundled dependencies and fonts.

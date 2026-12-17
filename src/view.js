@@ -1,16 +1,18 @@
+import { ranch, grave, mine, depot, trackZ } from './geo.js'
+import { train } from './county.js'
 import { T, PI } from './art.js'
 import { landscape } from './world.js'
 import { cowboy, horse } from './models.js'
 import {
   dist,
   angle,
+  delta,
   ground,
   town,
   hide,
   camp,
   hunt,
   blocked,
-  clamp,
   destination,
   clear,
 } from './sim.js'
@@ -95,7 +97,29 @@ export function map(canvas, w, p, full = false) {
       c.fillText(b.name, b.x + b.s * 5, b.z + 1.5)
     }
   }
-  for (const b of [camp, hide, hunt]) {
+  for (const o of [ranch, grave, mine, depot])
+    line(
+      [
+        [0, o.z < 0 ? -29 : 29],
+        [o.x, o.z],
+      ],
+      1.75,
+      '#bc8d59',
+    )
+  line(
+    [
+      [-120, trackZ],
+      [120, trackZ],
+    ],
+    1.15,
+    '#835643',
+  )
+  const t = train(w)
+  c.fillStyle = '#33473a'
+  c.fillRect(t.x - 6, trackZ - 1, 12, 2)
+  if (w.coach) dot(w.coach.x, w.coach.z, 2.4, '#4af5d5')
+  for (const o of w.cattle) if (!o.home) dot(o.x, o.z, 1.7, '#95cecb')
+  for (const b of [camp, hide, hunt, ranch, grave, mine, depot]) {
     dot(b.x, b.z, 2, '#995133')
     if (full) {
       c.fillStyle = '#573728'
@@ -105,7 +129,14 @@ export function map(canvas, w, p, full = false) {
     }
   }
   for (const n of w.actors)
-    if (!n.down && ((n.type === 'law' && p.heat) || n.type === 'bandit' || n.type === 'deer')) {
+    if (
+      !n.down &&
+      ((n.type === 'law' && p.heat) ||
+        n.type === 'bandit' ||
+        n.type === 'raider' ||
+        n.type === 'robber' ||
+        n.type === 'deer')
+    ) {
       dot(n.x, n.z, n.type === 'deer' ? 1 : 1.4, n.type === 'deer' ? '#b28753' : '#d23923')
     }
   if (!p.mounted) dot(p.horse.x, p.horse.z, 1.7, '#fff6d1')
@@ -122,7 +153,7 @@ export function map(canvas, w, p, full = false) {
   c.lineTo(0, 1.68)
   c.lineTo(-2.75, 3)
   c.closePath()
-  c.fillStyle = '#177478'
+  c.fillStyle = '#11676c'
   c.strokeStyle = '#fff2be'
   c.lineWidth = 1
   c.fill()
@@ -142,7 +173,7 @@ export function createView(prefs) {
   renderer.shadowMap.needsUpdate = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.055, 480)
-  const { sky, sun } = landscape(scene)
+  const { sky, sun, light } = landscape(scene)
   const chars = new Map(),
     actors = [],
     pins = $('pins').getContext('2d')
@@ -161,7 +192,39 @@ export function createView(prefs) {
     flecks.push(item)
     scene.add(item)
   }
-  let dust = 0
+  let dust = 0,
+    trailing = 1,
+    offsetX = 0.38
+  const flashes = []
+  function trace(ev, w) {
+    const who = w?.players.find((q) => q.id === (ev.gun || ev.victim))
+    if (!who) return
+    const o = w.actors[ev.actor]
+    const a = new T.Vector3(who.x, ground(who.x, who.z) + (who.mounted ? 2.43 : 1.45), who.z)
+    const direction =
+      ev.gun === who.id && ev.a != null
+        ? new T.Vector3(Math.sin(ev.a), 0, -Math.cos(ev.a))
+        : camera.getWorldDirection(new T.Vector3())
+    const b = o
+      ? new T.Vector3(o.x, ground(o.x, o.z) + 1.35, o.z)
+      : a.clone().add(direction.multiplyScalar(45))
+    if (!ev.gun && !ev.hit) a.x += 1.8
+    if (ev.gun) {
+      a.x += Math.cos(who.a) * 0.38 + Math.sin(who.a) * 0.7
+      a.z += Math.sin(who.a) * 0.38 - Math.cos(who.a) * 0.7
+    }
+    const g = new T.BufferGeometry().setFromPoints([a, b])
+    const line = new T.Line(
+      g,
+      new T.LineBasicMaterial({
+        color: ev.gun ? 0xffde92 : 0xff6b35,
+        transparent: true,
+        opacity: 0.95,
+      }),
+    )
+    scene.add(line)
+    flashes.push({ line, left: 0.15 })
+  }
   function resize() {
     const key = innerWidth + 'x' + innerHeight + prefs.quality
     if (key === prevSize) return
@@ -176,20 +239,61 @@ export function createView(prefs) {
     sun.castShadow = prefs.quality > 0
     renderer.shadowMap.needsUpdate = true
   }
+  // Give a single nudge when the rider raises the revolver. After that, aim stays manual.
+  let wasAiming = false
+  function steadyAim(w, p, look, height) {
+    let best = 0.33,
+      aimAt
+    for (const n of w.actors) {
+      if (n.down || n.type === 'local' || (n.type === 'law' && !p.heat)) continue
+      const d = dist(p, n)
+      if (d < 1 || d > 46) continue
+      const bearing = angle(p, n),
+        turn = delta(look.a, bearing)
+      const pitch = Math.atan2(
+        height + 0.15 - ground(n.x, n.z) - (n.type === 'deer' ? 0.96 : 1.22),
+        Math.sqrt(d * d - 0.74 * 0.74),
+      )
+      const score = Math.hypot(turn, (pitch - look.pitch) * 0.65)
+      if (score < best && clear(p, n)) {
+        best = score
+        aimAt = { a: look.a + turn - Math.asin(0.74 / d), pitch }
+      }
+    }
+    if (aimAt) {
+      look.a = aimAt.a
+      look.pitch = Math.max(-0.67, Math.min(0.97, aimAt.pitch))
+    }
+  }
   function frame(w, p, look, dt) {
     resize()
     elapsed += dt
+    light(w, p, dt, prefs.quality)
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i]
+      f.left -= dt
+      f.line.material.opacity = Math.max(0, f.left / 0.15)
+      if (f.left <= 0) {
+        scene.remove(f.line)
+        f.line.geometry.dispose()
+        f.line.material.dispose()
+        flashes.splice(i, 1)
+      }
+    }
     const W = innerWidth,
       H = innerHeight,
       aim = look.aim
     const v = new T.Vector3(),
-      height = ground(p.x, p.z) + 1.47 + (p.mounted ? 0.97 : 0)
+      height = ground(p.x, p.z) + 1.47 + (p.rise || 0) * 0.62 + (p.mounted ? 0.97 : 0)
+    if (aim && !wasAiming && prefs.assist) steadyAim(w, p, look, height)
+    wasAiming = aim
     const sin = Math.sin(look.a),
       cos = Math.cos(look.a),
       pitch = look.pitch
     const boom = aim ? 2.23 : look.zoom + (p.mounted ? 1.49 : 0)
     const anchor = new T.Vector3(p.x, height, p.z)
-    const offset = aim ? 0.73 : 0.38
+    offsetX += ((aim ? 0.74 : 0.38) - offsetX) * Math.min(1, dt * 14)
+    const offset = offsetX
     const desired = new T.Vector3(
       -sin * Math.cos(pitch) * boom + cos * offset,
       Math.sin(pitch) * boom + 0.15,
@@ -199,7 +303,7 @@ export function createView(prefs) {
     for (let t = 0.04; t <= 1.001; t += 0.04) {
       v.copy(anchor).addScaledVector(desired, t)
       if (
-        blocked(v.x, v.z, 0.135) ||
+        blocked(v.x, v.z, 0.135, v.y - ground(v.x, v.z)) ||
         v.y < ground(v.x, v.z) + 0.25 ||
         (Math.abs(v.x) > 4.85 &&
           Math.abs(v.x) < 14.5 &&
@@ -211,7 +315,14 @@ export function createView(prefs) {
         break
       }
     }
-    camera.position.copy(anchor).addScaledVector(desired, pull)
+    const car = train(w)
+    if (Math.abs(v.z - trackZ) < 1.95 && Math.abs(v.x - car.x) < 15.4 && v.y < 4.9)
+      pull = Math.min(
+        pull,
+        Math.max(0.05, (Math.abs(p.z - trackZ) - 1.95) / Math.max(0.001, Math.abs(desired.z))),
+      )
+    trailing = pull < trailing ? pull : Math.min(pull, trailing + dt * 3)
+    camera.position.copy(anchor).addScaledVector(desired, trailing)
     camera.rotation.set(-pitch, -look.a, 0, 'YXZ')
     camera.fov = T.MathUtils.lerp(camera.fov, aim ? 43 : 60, Math.min(1, dt * 12))
     camera.updateProjectionMatrix()
@@ -250,12 +361,19 @@ export function createView(prefs) {
       if (!chars.has(q.slot))
         chars.set(q.slot, { r: cowboy(scene, 'player', q.slot), h: horse(scene, q.slot) })
       const { r, h } = chars.get(q.slot)
-      const show = q !== p || pull * boom > 1.05
+      const show = q !== p || trailing * boom > 1.05
       r.root.visible = show
       h.root.visible = show || !q.mounted
+      q.badge = w.ending === 'public'
       r.update(q, dt)
       h.update(q.mounted ? { ...q, mounted: false } : { ...q.horse, pace: 0 }, dt)
-      if (q !== p) pin(q, q.mounted ? 3.6 : 2.63, paint[q.slot], q.name)
+      if (q !== p)
+        pin(
+          q,
+          q.mounted ? 3.6 : 2.63,
+          q.down ? '#ff4d33' : paint[q.slot],
+          q.down ? 'Help ' + q.name : q.name,
+        )
       if (q === p && !q.mounted && dist(q, q.horse) < 36) pin(q.horse, 2.86, '#fff0bc', '', 4)
       if (q.pace > 4 && Math.random() < 0.72) {
         const o = flecks[dust++ % flecks.length]
@@ -272,16 +390,27 @@ export function createView(prefs) {
         o.scale.multiplyScalar(1 - dt * 1.75)
         o.visible = o.userData.life > 0
       }
+    for (const steer of w.cattle)
+      if (!steer.home && dist(p, steer) < 55)
+        pin(steer, 2.4, '#6bffcc', steer.lead ? 'Following' : 'Stray', 4)
     hitIndex = -1
     let best = Infinity
     w.actors.forEach((n, i) => {
-      const model = (actors[i] ??= n.type === 'deer' ? horse(scene, 0, true) : cowboy(scene, n.type, i))
+      const model = (actors[i] ??=
+        n.type === 'deer' ? horse(scene, 0, true) : cowboy(scene, n.boss ? 'rook' : n.type, i))
       const d = dist(p, n)
       model.root.visible = !n.down && d < (prefs.quality === 0 ? 48 : 84)
       if (!model.root.visible) return
       model.update(n, dt)
       if (n.type === 'local') return
-      if (n.type === 'bandit' || (n.type === 'law' && p.heat)) pin(n, 2.51, '#f35233', '', 5)
+      if (
+        (n.type === 'bandit' ||
+          n.type === 'raider' ||
+          n.type === 'robber' ||
+          (n.type === 'law' && p.heat)) &&
+        clear(p, n)
+      )
+        pin(n, 2.52, '#f35233', n.boss ? 'ROOK  ' + n.hp : n.hit ? 'Hit' : '', 5)
       if (d > 78) return
       v.set(n.x, ground(n.x, n.z) + (n.type === 'deer' ? 0.96 : 1.22), n.z).project(camera)
       const diff = Math.hypot(v.x * W * 0.5, v.y * H * 0.33)
@@ -297,8 +426,14 @@ export function createView(prefs) {
       }
     })
     const dest = destination(w, p)
-    if (dist(p, dest) > 3 && !aim)
-      pin(dest, dest.i == null ? 2.65 : 2.52, '#ffc335', Math.round(dist(p, dest)) + ' m')
+    if (w.coach && !aim) pin(w.coach, 3.75, '#68ffda', 'Coach · ' + w.coach.hp + '%', 5)
+    if (dest !== w.coach && dist(p, dest) > 3 && !aim)
+      pin(
+        dest,
+        dest.i == null ? 2.65 : 2.52,
+        '#ffc335',
+        (dest.i != null ? dest.name + '  ' : '') + Math.round(dist(p, dest)) + ' m',
+      )
     $('sight').style.borderColor = hitIndex === -1 ? '' : '#ff4822'
     $('sight').style.backgroundColor = hitIndex === -1 ? '' : '#ff482299'
     $('sight').classList.toggle('aim', aim)
@@ -308,5 +443,5 @@ export function createView(prefs) {
     }
     renderer.render(scene, camera)
   }
-  return { frame, target: () => hitIndex }
+  return { frame, trace, target: () => hitIndex }
 }

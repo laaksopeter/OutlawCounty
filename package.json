@@ -1,0 +1,19 @@
+{
+  "name": "outlaw-county",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/alegreya-sans-sc": "^5.3.1",
+    "@fontsource/rye": "^5.3.1",
+    "peerjs": "^1.5.5",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10"
+  }
+}

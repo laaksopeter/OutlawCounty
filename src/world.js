@@ -1,0 +1,427 @@
+import { Batch, T, PI, canvas, pixel, sign } from './art.js'
+import { ground, town, hide, camp, props, rng, clamp } from './sim.js'
+const r = rng(2708),
+  pick = (arr) => arr[Math.floor(r() * arr.length)]
+const wood = 0x78432d,
+  trim = 0xffcd83,
+  dark = 0x40282a,
+  iron = 0x39404a,
+  brass = 0xe79a38
+const lumber = [0x985132, 0xbc7041, 0xaa613b, 0x9b5630]
+export function landscape(scene) {
+  scene.fog = new T.FogExp2(0xffbb8b, 0.0082)
+  const sky = new T.Mesh(
+    new T.SphereGeometry(380, 44, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader:
+        'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `
+ varying vec3 dir;
+ float hash(vec2 n){return fract(sin(dot(n,vec2(43.33,27.749)))*48457.531);}
+ float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
+ void main(){
+ vec3 d=normalize(dir);
+ vec3 sun=normalize(vec3(.44,.21,-1.));
+ float h=max(d.y,0.);
+ vec3 color=mix(vec3(1.,.755,.535),vec3(.96,.493,.435),smoothstep(.02,.29,h));
+ color=mix(color,vec3(.205,.31,.61),smoothstep(.155,.7,h));
+ vec2 p=floor(d.xz*100./(h+.08))/100.*2.;
+ float n=noise(p)*.54+noise(p*2.9)*.28+noise(p*9.)*.18;
+ color=mix(color,mix(vec3(1.,.73,.46),vec3(.66,.40,.54),smoothstep(.48,.8,n)),smoothstep(.52,.555,n)*smoothstep(.055,.2,h)*.82);
+ float l=length(d-sun);
+ color+=vec3(.54,.385,.12)*exp(-l*6.);
+ color=mix(color,vec3(1.,.99,.78),1.-smoothstep(.056,.059,l));
+ gl_FragColor=vec4(color,1.);}`,
+    }),
+  )
+  sky.frustumCulled = false
+  scene.add(sky)
+  scene.add(new T.HemisphereLight(0xfff3ea, 0xdb9ca2, 1.55))
+  const sun = new T.DirectionalLight(0xffdfad, 2.22)
+  sun.position.set(40, 52, -42)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -49, right: 49, top: 49, bottom: -49, near: 1, far: 165 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.bias = -0.00026
+  sun.shadow.normalBias = 0.025
+  scene.add(sun)
+  const c = canvas(2048, 2048),
+    data = c.createImageData(2048, 2048)
+  for (let j = 0; j < 2048; j++)
+    for (let i = 0; i < 2048; i++) {
+      const x = (i - 1024) * 0.14,
+        z = (j - 1024) * 0.14,
+        road = Math.abs(x - Math.max(0, -z - 29) * 0.72)
+      let f =
+        (r() - 0.48) * 22 +
+        Math.sin(x * 2 + z) * 2 +
+        Math.cos(x * 0.88 - z * 1.6) * 3 +
+        Math.sin(x * 0.21 + z * 0.54) * 5
+      f += road < 5 ? 9 : 0
+      if ((Math.abs(road - 2) < 0.12 || Math.abs(road - 1.25) < 0.12) && r() > 0.24) f -= 21
+      if (r() < 0.024) f -= 39 * r()
+      const m = (j * 2048 + i) * 4
+      data.data[m] = 215 + f
+      data.data[m + 1] = 147 + f
+      data.data[m + 2] = 86 + f * 0.8
+      data.data[m + 3] = 255
+    }
+  c.putImageData(data, 0, 0)
+  const g = new T.PlaneGeometry(286.72, 286.72, 180, 180).rotateX(-PI / 2),
+    p = g.attributes.position
+  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)))
+  g.computeVertexNormals()
+  const floor = new T.Mesh(g, new T.MeshLambertMaterial({ map: pixel(c) }))
+  floor.receiveShadow = true
+  scene.add(floor)
+  const far = new Batch()
+  for (let i = 0; i < 77; i++) {
+    const a = i * 2.4,
+      d = 161 + r() * 62,
+      x = Math.sin(a) * d,
+      z = Math.cos(a) * d,
+      h = 12 + r() ** 2 * 49,
+      w = 9 + r() * 39
+    far.add(7, x, h * 0.31 - 3, z, w * 1.28, h * 0.74, w * 1.35, 0x974139, 0, a)
+    for (let j = 0; j < 4; j++) {
+      const tilt = a + j * 1.57,
+        dx = x + Math.sin(tilt) * w * 0.49,
+        dz = z + Math.cos(tilt) * w * 0.49
+      far.add(6, dx, h * 0.321, dz, w * 0.39, h * (0.58 + r() * 0.4), w * 0.37, 0xa24734, 0, tilt)
+      far.add('tip', dx, h * 0.247, dz, w * 0.91, h * 0.64, w * 0.79, 0x9b412f, 0, tilt)
+    }
+    for (let j = 0; j < 5; j++)
+      far.add(
+        7,
+        x,
+        h * (0.56 + j * 0.096),
+        z,
+        w * (1 - j * 0.042),
+        h * 0.105,
+        w * (1 - j * 0.04),
+        [0xb55540, 0xb3533b, 0xc5633e, 0x973f38, 0xe0844c][j],
+        0,
+        a,
+      )
+    far.add('tip', x, h * 0.24, z, w * 2.2, h * 0.92, w * 2.3, 0xb45636, 0, a)
+  }
+  far.mesh(scene, 0, 0, 0, false)
+  for (let x0 = -120; x0 < 120; x0 += 40)
+    for (let z0 = -120; z0 < 120; z0 += 40) {
+      const b = new Batch()
+      for (let j = 0; j < 186; j++) {
+        const x = x0 + r() * 40,
+          z = z0 + r() * 40,
+          y = ground(x, z) - 0.055
+        if (Math.hypot(x - hide.x, z - hide.z) < 9 || Math.hypot(x - camp.x, z - camp.z) < 9) continue
+        if ((Math.abs(x) < 16 && Math.abs(z) < 29) || Math.abs(x - Math.max(0, -z - 29) * 0.72) < 4)
+          continue
+        if (j < 10) cactus(b, x, y, z, 0.52 + r() * 0.8)
+        else if (j < 23)
+          b.rock(
+            x,
+            y,
+            z,
+            1 + r() * 2,
+            0.56 + r() * 1.5,
+            1 + r(),
+            pick([0x924631, 0xcc7952, 0xb56543]),
+            r(),
+            r(),
+            r(),
+          )
+        else if (j < 27) tree(b, x, y, z)
+        else grass(b, x, y, z)
+      }
+      b.mesh(scene, 0, 0, 0, false)
+    }
+  for (const place of town) building(scene, place)
+  const b = new Batch()
+  for (let i = 0; i < 510; i++) {
+    const x = (r() - 0.5) * 13,
+      z = (r() - 0.5) * 61
+    if (Math.abs(x) > 4.7 && r() < 0.29) grass(b, x, 0, z)
+    else
+      b.rock(
+        x,
+        0,
+        z,
+        r() * 0.18,
+        0.026 + r() * 0.048,
+        0.055 + r() * 0.12,
+        pick([0xbb7750, 0xffbb75, 0x8c5742]),
+        0,
+        r() * 5,
+      )
+  }
+  for (const s of [-1, 1])
+    for (let i = -2; i <= 2; i++) {
+      const x = 4.88 * s,
+        z = 14 * i
+      b.cyl(x, 3.62, z, 0.17, 7.24, 0.17, wood)
+      for (const y of [6.23, 6.86]) {
+        b.box(x, y, z, 1.55, 0.13, 0.13, wood)
+        for (const k of [-1, 1]) {
+          b.cyl(x + k * 0.61, y + 0.13, z, 0.11, 0.21, 0.11, 0x47565a)
+          for (let j = 0; j < 8 && i < 2; j++)
+            b.rod(
+              x + k * 0.61,
+              y + 0.19 - 0.62 * Math.sin((PI * j) / 8),
+              z + j * 1.75,
+              x + k * 0.61,
+              y + 0.19 - 0.62 * Math.sin((PI * (j + 1)) / 8),
+              z + (j + 1) * 1.75,
+              0.024,
+              dark,
+              4,
+            )
+        }
+      }
+      if (i !== 0) tree(b, 15.8 * s, 0, z)
+      cactus(b, s * 5.7, 0, z + 0.65, 0.48)
+    }
+  wagon(b, props[0][0], 0, props[0][1])
+  wagon(b, props[1][0], 0, props[1][1])
+  for (let j = 0; j < 3; j++) barrel(b, -4.7, 0, -26 + j)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const x = side * (5.5 + i * 1.8),
+        z = -31
+      b.cyl(x, 0.67, z, 0.17, 1.34, 0.17, wood)
+      if (i < 11) for (const y of [0.46, 1.04]) b.box(x + side * 0.9, y, z, 1.85, 0.16, 0.11, 0x915332)
+    }
+  }
+  waterTower(b, -18, 0, -18)
+  b.mesh(scene)
+  for (const o of [hide, camp]) {
+    const b = new Batch(),
+      y = ground(o.x, o.z)
+    for (let i = 0; i < 10; i++)
+      b.rock(Math.cos(i * 0.63) * 0.83, 0.14, Math.sin(i * 0.63) * 0.83, 0.6, 0.56, 0.57, iron)
+    b.add('tip', 0, 0.56, 0, 1.1, 1.5, 0.94, 0xff7115)
+    b.add('tip', 0.07, 0.38, 0.22, 0.7, 1.07, 0.7, 0xffce47)
+    for (let k of [-1, 1]) {
+      b.box(1.13 * k, 1.05, -3, 3.18, 0.14, 4.4, 0xd5ad77, 0, 0, -k * 0.77)
+      b.rod(2.26 * k, 0, -0.86, 0, 2.22, -0.86, 0.13, wood)
+      barrel(b, 4.8 * k, 0, 0.55)
+    }
+    wagon(b, 6, 0, -3)
+    b.box(-4, 1, 2, 0.18, 2.24, 0.18, wood)
+    sign(scene, o.name.toUpperCase(), o.x - 4, 1.88, o.z + 2.1, 3.5, 0.7, 0)
+    b.mesh(scene, o.x, y, o.z, false)
+  }
+  return { sky, sun }
+}
+function grass(b, x, y, z) {
+  const c = pick([0xb6973f, 0xe7ab44, 0x958139, 0xb87532, 0x788045])
+  for (let k = -1; k <= 1; k++)
+    b.add(
+      'tip',
+      x + k * 0.084,
+      y + 0.15,
+      z + r() * 0.19,
+      0.12,
+      0.28 + r() * 0.53,
+      0.11,
+      c,
+      r() - 0.5,
+      0,
+      -k * 0.49,
+    )
+}
+function tree(b, x, y, z) {
+  b.cyl(x, y + 1.7, z, 0.36, 3.6, 0.35, wood)
+  for (let i = 0; i < 5; i++) {
+    const X = x + Math.sin(i * 2.51) * 1.08,
+      Z = z + Math.cos(i * 2.51) * 1.08,
+      Y = y + 3.3 + r() * 1.9
+    b.rod(x, y + 1.64, z, X, Y, Z, 0.19, wood)
+    b.rock(X, Y, Z, 2.9, 2.6, 2.9, pick([0x586037, 0x798039, 0x80853b, 0x646933]), 0, i)
+  }
+}
+function cactus(b, x, y, z, h) {
+  const col = 0x477452
+  b.add(7, x, y + 1.46 * h, z, h * 0.42, 3 * h, h * 0.43, col)
+  for (const k of [-1, 1]) {
+    const H = y + (k === 1 ? 1.35 : 0.92) * h
+    b.rod(x, H, z, x + k * 0.58 * h, H + 0.24 * h, z, 0.34 * h, col)
+    b.cyl(x + k * h * 0.58, H + 0.7 * h, z, h * 0.33, h * 1.14, h * 0.33, 0x558255)
+  }
+  b.rock(x, y + 3 * h, z, 0.28 * h, 0.22 * h, 0.27 * h, 0xe34630)
+}
+function barrel(b, x, y, z) {
+  b.cyl(x, y + 0.49, z, 0.79, 0.98, 0.79, pick(lumber))
+  for (const i of [0.12, 0.77, 0.94]) b.cyl(x, y + i, z, 0.82, 0.06, 0.82, iron)
+}
+function wagon(b, x, y, z) {
+  b.box(x, y + 0.78, z, 1.44, 0.19, 2.86, wood)
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      b.box(x + k * 0.65, y + 0.92 + i * 0.2, z, 0.1, 0.17, 2.85, pick(lumber))
+    for (const j of [-1, 1]) {
+      const X = x + k * 0.82,
+        Z = z + j * 0.9
+      b.add('ring', X, y + 0.65, Z, 1.34, 1.34, 1.34, dark, 0, PI / 2)
+      for (let i = 0; i < 5; i++) b.box(X, y + 0.65, Z, 0.08, 0.065, 1.24, wood, (i * PI) / 5)
+      b.cyl(X, y + 0.65, Z, 0.24, 0.28, 0.24, iron, 0, 0, PI / 2)
+    }
+  }
+  b.box(x, y + 1.22, z - 0.56, 1.09, 0.88, 0.96, 0xb16c39)
+  barrel(b, x, y + 0.84, z + 0.59)
+}
+function waterTower(b, x, y, z) {
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2
+    b.rod(
+      x + Math.cos(a) * 2,
+      0,
+      z + Math.sin(a) * 2,
+      x + Math.cos(a) * 1.8,
+      7,
+      z + Math.sin(a) * 1.8,
+      0.26,
+      wood,
+    )
+    b.rod(
+      x + Math.cos(a) * 2,
+      1,
+      z + Math.sin(a) * 2,
+      x + Math.cos(a + PI / 2) * 1.8,
+      6,
+      z + Math.sin(a + PI / 2) * 1.8,
+      0.2,
+      wood,
+    )
+  }
+  b.cyl(x, 8, z, 4.4, 3.7, 4.4, 0x995232)
+  for (let i = 0; i < 4; i++) b.cyl(x, 6.4 + i, z, 4.47, 0.16, 4.47, iron)
+  b.add('tip', x, 10.62, z, 5.3, 1.8, 5.3, 0x58626a)
+}
+function building(scene, { s, z, color, i, name }) {
+  const b = new Batch(),
+    tall = [0, 3, 6].includes(i),
+    H = tall ? 7.7 : 5.1
+  const box = (x, y, d, w, h, l, c) => b.box(s * x, y, z + d, w, h, l, c)
+  const board = () => new T.Color(color).multiplyScalar(0.77 + r() * 0.39)
+  const frame = i === 1 ? 0x6a4031 : 0xe8b674
+  const window = (d, y) => {
+    box(7.27, y, d, 0.15, 2.03, 1.73, dark)
+    for (const l of [-1, 1]) {
+      box(7.14, y, d + l * 0.89, 0.22, 2.16, 0.126, frame)
+      box(7.12, y + l * 1.044, d, 0.28, 0.14, 2, frame)
+      for (const k of [-1, 1])
+        box(
+          7.16,
+          y + l * 0.45,
+          d + k * 0.4,
+          0.055,
+          0.82,
+          0.72,
+          pick([0x56332b, 0x523531, 0x222433, 0x985334, 0xd27835]),
+        )
+    }
+    box(7.13, y, d, 0.09, 1.94, 0.08, wood)
+    box(7.13, y, d, 0.09, 0.08, 1.71, wood)
+    if (i === 1) for (let j = -2; j <= 2; j++) box(7.04, y, d + j * 0.31, 0.06, 1.9, 0.054, iron)
+  }
+  for (let n = 0; n < Math.ceil(H / 0.265); n++) {
+    const y = n * 0.265 + 0.13
+    if (y > 3.1) box(7.5, y, 0, 0.33, 0.259, 11.55, board())
+    else for (const k of [-1, 1]) box(7.5, y, k * 3.63, 0.33, 0.259, 4.27, board())
+    for (const k of [-1, 1]) box(10.75, y, k * 5.6, 6.65, 0.267, 0.33, board())
+  }
+  box(14, H / 2, 0, 0.33, H, 11.5, color)
+  box(10.78, 3.56, 0, 6.6, 0.25, 11.42, wood)
+  box(10.8, H, 0, 7.36, 0.29, 12.1, iron)
+  box(7.45, H + 0.22, 0, 0.46, 0.5, 11.86, color)
+  box(7.45, H + 0.5, 0, 0.62, 0.15, 12.06, frame)
+  box(6.2, 3.32, 0, 2.83, 0.16, 11.85, wood)
+  box(4.94, 3.27, 0, 0.22, 0.32, 11.85, frame)
+  for (let k = -13; k <= 13; k++) box(9.34, 0.045, k * 0.425, 9.01, 0.088, 0.41, pick(lumber))
+  box(4.7, 0.025, 0, 0.41, 0.064, 11.62, 0xa06741)
+  for (const k of [-1, 1]) {
+    window(k * 3.34, 1.69)
+    if (tall) {
+      window(k * 3.67, 6.21)
+      window(k * 1.34, 6.21)
+    }
+    box(7.28, H / 2, 5.54 * k, 0.32, H, 0.26, frame)
+    box(7.24, 1.63, 1.53 * k, 0.42, 3.24, 0.25, frame)
+    for (const d of [k * 2.1, k * 5.38]) {
+      box(5.13, 1.62, d, 0.21, 3.2, 0.21, wood)
+      box(5.13, 0.42, d, 0.3, 0.8, 0.3, frame)
+      box(5.13, 2.99, d, 0.31, 0.21, 0.32, frame)
+      b.rod(s * 5.13, 2.48, z + d, s * 5.94, 3.27, z + d, 0.16, wood, 4)
+    }
+    for (const d of [k * 3.65]) {
+      box(5.1, 1, d, 0.13, 0.12, 3.16, wood)
+      for (let a = -4; a <= 4; a++) box(5.1, 0.58, d + a * 0.31, 0.08, 0.87, 0.08, wood)
+    }
+    const zz = z + 1.89 * k
+    b.cyl(s * 6.86, 2.35, zz, 0.32, 0.5, 0.32, 0xffbe5b)
+    const light = new T.Mesh(
+      new T.CylinderGeometry(0.154, 0.154, 0.39, 8),
+      new T.MeshBasicMaterial({ color: 0xffcf75 }),
+    )
+    light.position.set(s * 6.85, 2.35, zz)
+    light.scale.set(1.12, 1, 1.12)
+    scene.add(light)
+    for (const y of [2.08, 2.62]) b.cyl(s * 6.86, y, zz, 0.4, 0.076, 0.4, iron)
+    b.rod(s * 7.3, 2.83, zz, s * 6.86, 2.63, zz, 0.07, iron)
+    barrel(b, s * 6.36, 0.09, z + 4.66 * k)
+    if (tall) for (let a = 0; a < 11; a++) box(5.1, 3.8, (a * 0.47 + 0.54) * k, 0.09, 1.02, 0.089, wood)
+    box(12.7, 0.88, k * 4.59, 1.6, 1.6, 1.57, 0x9d5a33)
+  }
+  if (tall) box(5.1, 4.36, 0, 0.25, 0.14, 11.49, frame)
+  box(7.15, 3.11, 0, 0.32, 0.24, 3.41, frame)
+  box(7.28, 4.23, 0, 0.28, 1.52, 9.4, dark)
+  sign(
+    scene,
+    name.toUpperCase(),
+    s * 7.121,
+    4.23,
+    z,
+    9.19,
+    1.42,
+    (-s * PI) / 2,
+    i === 1 ? '#e3b378' : i === 3 ? '#662d25' : '#3e2720',
+    i === 1 ? '#35212b' : '#ffdc98',
+  )
+  // Interiors and shopkeepers
+  box(12.58, 0.63, 0, 1, 1.14, 7.32, wood)
+  box(12.54, 1.24, 0, 1.28, 0.12, 7.56, 0xd18b4c)
+  box(10.25, 0.1, 0, 3.36, 0.026, 4.7, i % 2 === 0 ? 0x753434 : 0x33565e)
+  for (const k of [-1, 1]) box(10.25, 0.117, k * 2.16, 3.32, 0.012, 0.08, brass)
+  for (let j = 0; j < 3; j++) {
+    box(13.6, 0.98 + j * 0.78, 0, 0.67, 0.1, 8, wood)
+    for (let u = -6; u <= 6; u++) {
+      if (i === 1) box(13.56, 1.13 + j * 0.78, u * 0.55, 0.37, 0.19, 0.46, brass)
+      else
+        b.cyl(
+          13.53 * s,
+          1.25 + j * 0.78,
+          z + u * 0.55,
+          0.23,
+          0.43,
+          0.23,
+          pick([0x426848, 0xbb6c37, 0xf9bd6c, 0x46332e]),
+        )
+    }
+  }
+  box(13, 1.48, 0, 0.48, 0.79, 0.66, 0x29323b)
+  b.oval(s * 12.96, 1.99, z, 0.47, 0.58, 0.42, 0xbf7a50)
+  b.cyl(s * 12.96, 2.23, z, 0.89, 0.082, 0.89, dark)
+  b.cyl(s * 12.96, 2.33, z, 0.55, 0.29, 0.55, dark)
+  if (i === 1) {
+    box(12, 1.01, 2.86, 1.25, 1.86, 1.32, iron)
+    b.cyl(s * 11.32, 1.25, z + 2.86, 0.71, 0.15, 0.71, brass, 0, 0, PI / 2)
+  }
+  if (i === 2)
+    sign(scene, 'WANTED', 6.99 * s, 1.81, z - 2.06, 0.86, 1.18, (-s * PI) / 2, '#eecc90', '#44211c')
+  b.mesh(scene)
+}
